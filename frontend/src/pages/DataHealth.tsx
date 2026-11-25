@@ -15,6 +15,7 @@ import {
 import MetricCard from "../components/ui/MetricCard";
 import EmptyState from "../components/ui/EmptyState";
 import StatusBadge from "../components/ui/StatusBadge";
+import CleaningPanel from "../components/ui/CleaningPanel";
 
 import {
   useIngestionReport,
@@ -497,6 +498,8 @@ export default function DataHealth() {
         )}
 
       </section>
+      
+<CleaningPanel />
 
     </div>
   );
