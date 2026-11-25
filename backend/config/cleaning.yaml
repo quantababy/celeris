@@ -1,42 +1,43 @@
 
-version: 1
-
-dates:
-  ambiguous_date_policy: review
-  allow_excel_serial: false
-  minimum_year: 1900
-  maximum_year: 2100
-  normalize_to_month_start: true
-
-labels:
-  trim_whitespace: true
-  casefold_for_matching: true
-  automatic_fuzzy_matching: false
-
-duplicates:
-  record_id_column: Record_ID
-  timestamp_column: Load_Timestamp
-  unresolved_conflicts: review
-
-  business_key:
-    - Date
-    - SKU_ID
-    - Region
-
-numeric:
-  decimal_separator: "."
-  thousands_separator: ","
-  preserve_negative_values: true
-  allow_fractional_units: false
-
-revenue:
+price_reference:
+  minimum_observations: 5
+  minimum_support: 0.80
   relative_tolerance: 0.005
-  absolute_tolerance: 0.01
 
-grid:
-  minimum_cycle_observations: 6
-  unknown_missing_policy: preserve
+  scale_factors:
+    - 0.001
+    - 0.01
+    - 0.1
+    - 10
+    - 100
+    - 1000
 
-audit:
-  record_row_level_changes: true
-  record_unresolved_issues: true
+  currency_factors: {}
+
+  auto_repair_scale_errors: false
+
+lifecycle:
+  launch_column: Launch_Date
+  eol_column: EOL_Date
+  minimum_persistence_months: 3
+  auto_correct_master: false
+
+demand_grid:
+  history_start: "2019-01-01"
+  history_end: "2026-10-01"
+
+  supported_cycles: [1, 2, 3, 6]
+  minimum_orders: 6
+  minimum_cycle_support: 0.90
+  minimum_history_months: 12
+  max_grid_rows: 2000000
+
+macro:
+  history_start: "2019-01-01"
+  history_end: "2026-10-01"
+  forecast_end: "2028-05-01"
+
+  maximum_forward_fill_gap: 1
+
+  indicator_bounds: {}
+  reviewed_scale_factors: {}
