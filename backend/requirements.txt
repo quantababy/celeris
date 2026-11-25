@@ -1,0 +1,32 @@
+
+# API framework
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-multipart
+
+# Data engineering
+pandas
+numpy
+pyarrow
+duckdb
+
+# Scientific computing
+scipy
+
+# Configuration
+pyyaml
+python-dotenv
+
+# Logging
+structlog
+
+# Validation and testing
+pandera
+pytest
+pytest-cov
+httpx
+
+# Code quality
+ruff
