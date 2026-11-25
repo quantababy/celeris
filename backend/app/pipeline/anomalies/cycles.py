@@ -1,3 +1,4 @@
+
 import numpy as np
 import pandas as pd
 
@@ -30,6 +31,16 @@ class OrderingCycleDetector:
                 "Insufficient minimum orders"
             )
 
+        if not 0 < minimum_support <= 1:
+            raise ValueError(
+                "Minimum support must be between 0 and 1"
+            )
+
+        if lookback_months < 1:
+            raise ValueError(
+                "Lookback must be positive"
+            )
+
         self.cycles = tuple(supported_cycles)
         self.minimum_orders = minimum_orders
         self.minimum_support = minimum_support
@@ -46,6 +57,13 @@ class OrderingCycleDetector:
     ) -> pd.DataFrame:
 
         result = prepare_grid(frame)
+
+        # Prevent collision with retrospective
+        # cycle support generated during WS1.
+        result = result.drop(
+            columns=["cycle_support"],
+            errors="ignore",
+        )
 
         evidence = []
 
@@ -70,7 +88,7 @@ class OrderingCycleDetector:
 
                 item = {
                     "cycle_estimate": None,
-                    "cycle_support": None,
+                    "cycle_causal_support": None,
                     "cycle_expected_order": None,
                     "cycle_detected": False,
                     "cycle_reason": None,
@@ -112,7 +130,7 @@ class OrderingCycleDetector:
 
                         item.update({
                             "cycle_estimate": cycle,
-                            "cycle_support": support,
+                            "cycle_causal_support": support,
                             "cycle_expected_order": scheduled,
                         })
 
@@ -140,6 +158,8 @@ class OrderingCycleDetector:
 
                 evidence.append(item)
 
+                # Add the current observation only
+                # after evaluating its anomaly status.
                 if (
                     row["_eligible"]
                     and row["Units_Observed"] > 0
@@ -149,7 +169,7 @@ class OrderingCycleDetector:
 
         columns = [
             "cycle_estimate",
-            "cycle_support",
+            "cycle_causal_support",
             "cycle_expected_order",
             "cycle_detected",
             "cycle_reason",
@@ -177,9 +197,11 @@ def apply_cycle_evidence(
 
     for idx, row in result.iterrows():
 
-        if not bool(
-            row.get("cycle_detected", False)
-        ):
+        detected = row.get(
+            "cycle_detected", False
+        )
+
+        if pd.isna(detected) or not bool(detected):
             continue
 
         codes = list(
@@ -195,7 +217,8 @@ def apply_cycle_evidence(
         current = row.get("final_anomaly")
 
         # Do not override verified stockouts,
-        # event attribution or structural shifts.
+        # business events, unresolved demand,
+        # or structural change classifications.
         if current in {
             "A12", "A13", "A14", "A06", "A07"
         }:
@@ -205,7 +228,9 @@ def apply_cycle_evidence(
             idx, "final_anomaly_detected"
         ] = True
 
-        result.at[idx, "final_anomaly"] = "A05"
+        result.at[
+            idx, "final_anomaly"
+        ] = "A05"
 
         result.at[
             idx, "final_category"

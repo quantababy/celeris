@@ -1,67 +1,104 @@
+
+import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
 
 import AppLayout from "./components/layout/AppLayout";
-
-import ExecutiveOverview from "./pages/ExecutiveOverview";
-import DataHealth from "./pages/DataHealth";
-import AnomalyMonitor from "./pages/AnomalyMonitor";
-import AnalyticsPage from "./pages/AnalyticsPage";
-import NotFound from "./pages/NotFound";
-
 import { navigationItems } from "./config/navigation";
+
+const ExecutiveOverview = lazy(
+  () => import("./pages/ExecutiveOverview")
+);
+
+const DataHealth = lazy(
+  () => import("./pages/DataHealth")
+);
+
+const AnomalyMonitor = lazy(
+  () => import("./pages/AnomalyMonitor")
+);
+
+const AnalyticsPage = lazy(
+  () => import("./pages/AnalyticsPage")
+);
+
+const NotFound = lazy(
+  () => import("./pages/NotFound")
+);
+
+const implemented = new Set([
+  "/",
+  "/data-health",
+  "/anomalies",
+]);
+
+function PageLoader() {
+
+  return (
+    <div className="flex min-h-[400px] flex-col items-center justify-center gap-4">
+
+      <LoaderCircle
+        size={28}
+        className="animate-spin text-teal-400"
+      />
+
+      <p className="text-sm text-slate-400">
+        Loading control tower...
+      </p>
+
+    </div>
+  );
+}
 
 export default function App() {
 
-  const implemented = new Set([
-    "/",
-    "/data-health",
-    "/anomalies",
-  ]);
-
   return (
-    <Routes>
+    <Suspense fallback={<PageLoader />}>
 
-      <Route element={<AppLayout />}>
+      <Routes>
 
-        <Route
-          index
-          element={<ExecutiveOverview />}
-        />
+        <Route element={<AppLayout />}>
 
-        <Route
-          path="/data-health"
-          element={<DataHealth />}
-        />
+          <Route
+            index
+            element={<ExecutiveOverview />}
+          />
 
-        <Route
-          path="/anomalies"
-          element={<AnomalyMonitor />}
-        />
+          <Route
+            path="/data-health"
+            element={<DataHealth />}
+          />
 
-        {navigationItems
-          .filter(
-            (item) =>
-              !implemented.has(item.path)
-          )
-          .map((item) => (
+          <Route
+            path="/anomalies"
+            element={<AnomalyMonitor />}
+          />
 
-            <Route
-              key={item.path}
-              path={item.path}
-              element={
-                <AnalyticsPage page={item} />
-              }
-            />
+          {navigationItems
+            .filter(
+              (item) => !implemented.has(item.path)
+            )
+            .map((item) => (
 
-          ))}
+              <Route
+                key={item.path}
+                path={item.path}
+                element={
+                  <AnalyticsPage page={item} />
+                }
+              />
 
-        <Route
-          path="*"
-          element={<NotFound />}
-        />
+            ))}
 
-      </Route>
+          <Route
+            path="*"
+            element={<NotFound />}
+          />
 
-    </Routes>
+        </Route>
+
+      </Routes>
+
+    </Suspense>
   );
 }
