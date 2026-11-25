@@ -48,3 +48,37 @@ release:
   allow_provisional_ws2: true
   historical_availability_confirmed: false
   require_verified_contracts: true
+
+lifecycle:
+  master_availability_confirmed: false
+
+  sku_column: SKU_ID
+  launch_column: Launch_Date
+  eol_column: EOL_Date
+  family_column: Product_Family
+  predecessor_column: Predecessor_SKU
+
+  cold_start_months: 6
+  mature_product_months: 24
+  eol_warning_months: 6
+
+hierarchy:
+  levels:
+    - sku
+    - region
+    - family
+    - family_region
+    - portfolio
+
+  minimum_peer_series: 2
+  minimum_peer_coverage: 0.75
+
+coldstart:
+  enable_predecessor_features: true
+  minimum_history_months: 6
+
+origins:
+  minimum_training_history_months: 12
+  maximum_output_rows: 10000000
+
+  include_unavailable_targets: false
