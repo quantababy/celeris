@@ -1,0 +1,54 @@
+version: 1
+
+expected_file_count: 7
+strict_registry: false
+
+csv:
+  delimiter: ","
+  encodings:
+    - utf-8-sig
+    - cp1252
+
+profiling:
+  top_values: 20
+  sample_rows: 3
+
+datasets:
+  train:
+    filename: train.csv
+    required: true
+    required_columns:
+      - Date
+      - SKU_ID
+      - Region
+      - Units_Sold
+    primary_key:
+      - Date
+      - SKU_ID
+      - Region
+
+  test:
+    filename: test.csv
+    required: true
+    required_columns:
+      - Date
+      - SKU_ID
+      - Region
+    primary_key:
+      - Date
+      - SKU_ID
+      - Region
+
+  sku_master:
+    filename: sku_master.csv
+    required: true
+    required_columns:
+      - SKU_ID
+    primary_key:
+      - SKU_ID
+
+  events_calendar:
+    filename: events_calendar.csv
+    required: true
+    required_columns: []
+    primary_key: []

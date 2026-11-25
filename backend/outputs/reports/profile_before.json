@@ -1,0 +1,27 @@
+{
+  "run_id": "83d13736960f4173955cc9fea1b58884",
+  "stage": "ingestion",
+  "started_at": "2026-11-25T13:27:47.241553+00:00",
+  "status": "awaiting_data",
+  "expected_files": 7,
+  "found_files": 0,
+  "missing_required_files": [
+    "events_calendar.csv",
+    "sku_master.csv",
+    "test.csv",
+    "train.csv"
+  ],
+  "datasets": [],
+  "failures": [],
+  "summary": {
+    "profiled_files": 0,
+    "failed_files": 0,
+    "invalid_files": 0,
+    "unregistered_files": 0,
+    "total_rows": 0,
+    "total_missing_cells": 0,
+    "total_exact_duplicates": 0
+  },
+  "finished_at": "2026-11-25T13:27:47.241553+00:00",
+  "duration_seconds": 0.0
+}

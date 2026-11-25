@@ -2,7 +2,9 @@
 import { Routes, Route } from "react-router-dom";
 
 import AppLayout from "./components/layout/AppLayout";
+
 import ExecutiveOverview from "./pages/ExecutiveOverview";
+import DataHealth from "./pages/DataHealth";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import NotFound from "./pages/NotFound";
 
@@ -12,10 +14,23 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<ExecutiveOverview />} />
+
+        <Route
+          index
+          element={<ExecutiveOverview />}
+        />
+
+        <Route
+          path="/data-health"
+          element={<DataHealth />}
+        />
 
         {navigationItems
-          .filter((item) => item.path !== "/")
+          .filter(
+            (item) =>
+              item.path !== "/" &&
+              item.path !== "/data-health"
+          )
           .map((item) => (
             <Route
               key={item.path}
@@ -24,7 +39,11 @@ export default function App() {
             />
           ))}
 
-        <Route path="*" element={<NotFound />} />
+        <Route
+          path="*"
+          element={<NotFound />}
+        />
+
       </Route>
     </Routes>
   );
