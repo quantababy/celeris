@@ -76,3 +76,39 @@ reconstruction:
 
   observed_confidence: 1.0
   accounting_confidence: 1.0
+  
+source_contracts:
+  events_confirmed: false
+  stockouts_confirmed: false
+
+  events_columns:
+    Event_ID: Event_ID
+    Event_Name: Event_Name
+    Start_Date: Start_Date
+    End_Date: End_Date
+    SKU_ID: SKU_ID
+    Region: Region
+    Product_Family: Product_Family
+    Expected_Direction: Expected_Direction
+
+  stockouts_columns:
+    Date: Date
+    SKU_ID: SKU_ID
+    Region: Region
+    Shipped_Units: Shipped_Units
+    Backordered_Units: Backordered_Units
+    Lost_Sales: Lost_Sales
+    Carried_In_Backlog: Carried_In_Backlog
+    Requested_Units: Requested_Units
+    Stockout_Flag: Stockout_Flag
+
+ordering_cycles:
+  supported_cycles: [2, 3, 6]
+  minimum_orders: 6
+  minimum_support: 0.90
+  lookback_months: 36
+
+release:
+  allow_provisional_ws1: true
+  require_verified_stockout_coverage: true
+  stockout_coverage_confirmed: false

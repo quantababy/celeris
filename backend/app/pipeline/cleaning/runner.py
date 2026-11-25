@@ -84,16 +84,15 @@ def parquet_safe(
 
     result = dataframe.copy()
 
-    # Raw and canonical columns may contain mixed
-    # Python objects after row-level normalization.
-    # Preserve them as nullable strings for Parquet.
-    for column in result.select_dtypes(
-        include=["object"]
-    ).columns:
+    for column in result.columns:
 
-        result[column] = (
-            result[column].astype("string")
-        )
+        if pd.api.types.is_object_dtype(
+            result[column].dtype
+        ):
+
+            result[column] = (
+                result[column].astype("string")
+            )
 
     return result
 
