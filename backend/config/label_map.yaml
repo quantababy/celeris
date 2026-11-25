@@ -1,0 +1,10 @@
+
+version: 1
+
+columns:
+  Region: {}
+  Sales_Channel: {}
+  Product_Family: {}
+  Business_Unit: {}
+  Customer_Name: {}
+  SKU_ID: {}

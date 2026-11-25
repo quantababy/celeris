@@ -1,0 +1,12 @@
+
+# Celeris generated artifacts and private data
+/backend/outputs/
+/backend/logs/
+/backend/data/raw/
+/backend/data/processed/
+/backend/.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
