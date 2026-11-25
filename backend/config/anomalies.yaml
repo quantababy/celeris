@@ -49,3 +49,30 @@ policy:
   eligible_row_status:
     - observed
     - true_zero
+
+seasonal_resolution:
+  minimum_historical_observations: 3
+  maximum_relative_deviation: 0.20
+  maximum_absolute_deviation: 5.0
+
+events:
+  require_directional_agreement: true
+  minimum_overlap_fraction: 0.10
+  allow_global_events: false
+
+stockouts:
+  contracts_confirmed: false
+
+  absolute_tolerance: 0.01
+  relative_tolerance: 0.005
+
+  require_shipment_reconciliation: true
+  allow_missing_observed_shipments: false
+
+reconstruction:
+  allow_statistical_imputation: false
+  preserve_observed_demand: true
+  preserve_unknown_demand: true
+
+  observed_confidence: 1.0
+  accounting_confidence: 1.0
