@@ -223,6 +223,10 @@ class MacroCleaner:
             ],
         )
 
+        monthly["Date"] = pd.to_datetime(
+            monthly["Date"]
+        )
+
         calendar = pd.DataFrame({
             "Date": pd.date_range(
                 start,
