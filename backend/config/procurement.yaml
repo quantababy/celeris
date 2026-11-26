@@ -1,0 +1,43 @@
+
+version: 1
+
+limits:
+  maximum_inventory_records: 10000
+  maximum_forecast_rows: 100000
+  maximum_lead_time_days: 365
+  maximum_review_days: 180
+  maximum_order_units: 2147483647
+
+demand:
+  allocation_method: uniform_calendar_days
+  require_complete_forecast_coverage: true
+  allow_missing_forecasts_as_zero: false
+
+policy:
+  type: continuous_review_order_up_to
+  trigger_at_reorder_point: true
+  allow_negative_inventory_position: true
+
+uncertainty:
+  supported_methods:
+    - manual
+    - normal_daily_error
+
+  minimum_error_observations: 30
+  allow_unverified_quantile_conversion: false
+  assume_independent_daily_errors: true
+
+ordering:
+  enforce_minimum_order_quantity: true
+  enforce_pack_size: true
+  enforce_maximum_order_quantity: true
+
+risk:
+  classify_projected_shortage: true
+  classify_excess_inventory: true
+
+release:
+  operational_contracts_confirmed: false
+  allow_provisional_forecasts: true
+  automatic_purchase_orders: false
+  production_enabled: false
