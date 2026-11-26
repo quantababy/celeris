@@ -161,3 +161,44 @@ backtesting:
   release:
     require_calibration_evidence: true
     allow_unverified_intervals: false
+  final_forecasting:
+  origin: "2026-10-01"
+  start: "2026-11-01"
+  end: "2028-05-01"
+
+  point_forecast:
+    emergency_model: lightgbm_tweedie
+    allow_emergency_fallback: true
+
+  uncertainty:
+    preferred_method: empirical_residual
+    fallback_method: quantile_ml
+    allow_missing_intervals: false
+
+  lifecycle:
+    contracts_confirmed: false
+    enforce_prelaunch_zero: false
+    enforce_post_eol_zero: false
+
+  events:
+    contracts_confirmed: false
+    allow_reviewed_overlays: false
+    minimum_multiplier: 0.25
+    maximum_multiplier: 3.0
+
+  reconciliation:
+    method: bottom_up
+    tolerance: 0.000001
+    weighted_regularization: 0.000001
+
+  submission:
+    expected_rows: 58219
+    maximum_units: 2147483647
+    rounding: half_up
+
+  release:
+    production_enabled: false
+    require_confirmed_contracts: true
+    require_verified_backtests: true
+    require_calibration_evidence: true
+    require_exact_submission_keys: true
