@@ -6,6 +6,9 @@ import AppLayout from "./components/layout/AppLayout";
 
 import { navigationItems } from "./config/navigation";
 
+const ScenarioSimulation = lazy(
+  () => import("./pages/ScenarioSimulation"),
+);
 const DemandExplorer = lazy(
   () => import("./pages/DemandExplorer"),
 );
@@ -123,9 +126,13 @@ export default function App() {
             path="/demand"
             element={<DemandExplorer />}
           />
+          <Route
+            path="/simulation"
+            element={<ScenarioSimulation />}
+          />
 
         </Route>
-
+        
       </Routes>
 
     </Suspense>

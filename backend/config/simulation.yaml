@@ -1,0 +1,23 @@
+
+version: 1
+
+limits:
+  maximum_shocks: 10
+  maximum_forecast_rows: 100000
+  minimum_shock_pct: -100
+  maximum_shock_pct: 200
+  maximum_combined_multiplier: 5.0
+
+execution:
+  allow_provisional_baseline: true
+  preserve_structural_zeros: true
+  allow_overlapping_shocks: false
+  reject_unmatched_shocks: true
+
+sensitivity:
+  enabled: true
+  maximum_assumptions: 10
+
+release:
+  scenario_is_production_forecast: false
+  allow_baseline_overwrite: false

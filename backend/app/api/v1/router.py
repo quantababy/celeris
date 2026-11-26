@@ -9,6 +9,7 @@ from app.api.v1.routes import (
     features,
     forecasts,
     analytics,
+    scenarios,
 )
 
 
@@ -21,3 +22,4 @@ api_router.include_router(anomalies.router)
 api_router.include_router(features.router)
 api_router.include_router(forecasts.router)
 api_router.include_router(analytics.router)
+api_router.include_router(scenarios.router)
