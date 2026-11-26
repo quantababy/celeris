@@ -4,6 +4,7 @@ import { Routes, Route } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
 
 import AppLayout from "./components/layout/AppLayout";
+
 import { navigationItems } from "./config/navigation";
 
 const ExecutiveOverview = lazy(
@@ -18,6 +19,10 @@ const AnomalyMonitor = lazy(
   () => import("./pages/AnomalyMonitor")
 );
 
+const MacroDrivers = lazy(
+  () => import("./pages/MacroDrivers")
+);
+
 const AnalyticsPage = lazy(
   () => import("./pages/AnalyticsPage")
 );
@@ -30,6 +35,7 @@ const implemented = new Set([
   "/",
   "/data-health",
   "/anomalies",
+  "/macro-drivers",
 ]);
 
 function PageLoader() {
@@ -74,15 +80,21 @@ export default function App() {
             element={<AnomalyMonitor />}
           />
 
+          <Route
+            path="/macro-drivers"
+            element={<MacroDrivers />}
+          />
+
           {navigationItems
             .filter(
-              (item) => !implemented.has(item.path)
+              item => !implemented.has(item.path)
             )
-            .map((item) => (
+            .map(item => (
 
               <Route
                 key={item.path}
                 path={item.path}
+
                 element={
                   <AnalyticsPage page={item} />
                 }

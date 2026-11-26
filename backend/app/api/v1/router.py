@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
@@ -5,6 +6,7 @@ from app.api.v1.routes import (
     ingestion,
     cleaning,
     anomalies,
+    features,
 )
 
 
@@ -14,3 +16,4 @@ api_router.include_router(system.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(cleaning.router)
 api_router.include_router(anomalies.router)
+api_router.include_router(features.router)

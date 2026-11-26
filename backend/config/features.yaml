@@ -82,3 +82,27 @@ origins:
   maximum_output_rows: 10000000
 
   include_unavailable_targets: false
+
+execution:
+  batch_origins: 3
+  maximum_batch_rows: 250000
+  compact_float_features: true
+
+sources:
+  test_source: test
+  test_contract_confirmed: false
+
+  test_columns:
+    Date: Date
+    SKU_ID: SKU_ID
+    Region: Region
+
+  macro_source: macro
+
+  macro_columns:
+    Date: Date
+    Indicator: Indicator
+    Value: Value
+    Available_Date: Available_Date
+    Kind: Kind
+    Scenario: Scenario
