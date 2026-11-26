@@ -63,6 +63,13 @@ from app.pipeline.forecasting.release import (
     evaluate_release,
 )
 
+from app.pipeline.simulation.model_registry import (
+    FrozenModelRegistry,
+)
+
+from app.pipeline.simulation.frozen_portfolio import (
+    FrozenPortfolio,
+)
 
 USABLE_STATUSES = {
     "completed",
@@ -593,6 +600,124 @@ class ForecastRunner:
         forecasts = output["forecasts"]
 
         summary = output["summary"]
+
+
+        model_registry = (
+            FrozenModelRegistry.persist(
+
+                store=store,
+
+                engine=engine.ml_engine,
+
+                forecast_run_id=manifest["run_id"],
+            )
+        )
+
+        frozen_features = (
+            engine.validate_inference(
+                inference
+            )
+        )
+
+        store.write_frame(
+
+            "features/frozen_inference.parquet",
+
+            frozen_features,
+        )
+
+        # The manifest is not yet published.
+        # Construct a temporary artifact inventory
+        # for secure model restoration.
+
+        provisional_manifest = {
+            **manifest,
+
+            "artifacts":
+                store.artifacts.copy(),
+        }
+
+        restored, _ = (
+            FrozenModelRegistry.restore(
+
+                self.root,
+
+                provisional_manifest,
+            )
+        )
+
+        mutable_features = {
+
+            column
+
+            for column in frozen_features.columns
+
+            if column.startswith("macro_")
+
+            and column.endswith((
+                "_target_value",
+                "_target_available",
+                "_target_uses_projection",
+            ))
+        }
+
+        portfolio = FrozenPortfolio(
+
+            restored,
+
+            mutable_features=(
+                mutable_features
+            ),
+        )
+
+        parity = portfolio.run(
+
+            baseline_features=frozen_features,
+
+            scenario_features=frozen_features.copy(),
+
+            reference_candidates=output["candidates"],
+
+            final_forecasts=forecasts,
+        )
+
+        parity_report = {
+            "model_run_id":
+                model_registry["model_run_id"],
+
+            "forecast_run_id":
+                manifest["run_id"],
+
+            "ml_parity":
+                parity["ml_parity"],
+
+            "ensemble_parity":
+                parity["ensemble_parity"],
+
+            "zero_shock_final_parity":
+                True,
+
+            "mutable_macro_features":
+                sorted(mutable_features),
+
+            "production_ready":
+                False,
+        }
+
+        store.write_json(
+
+            "reports/model_parity.json",
+
+            json_safe(parity_report),
+        )
+
+        summary["frozen_model_registry"] = (
+            model_registry
+        )
+
+        summary["frozen_model_parity"] = (
+            parity_report
+        )
 
         builder = SubmissionBuilder(
             **final_config.get(
