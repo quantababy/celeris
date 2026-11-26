@@ -516,6 +516,7 @@ class ScenarioService:
             "regions",
             "series",
             "sensitivity",
+            "candidate_comparison",
         }
 
         if report not in allowed:
@@ -537,9 +538,17 @@ class ScenarioService:
             scenario_id
         )
 
-        metadata = manifest[
-            "artifacts"
-        ][f"{report}.parquet"]
+        metadata = manifest.get(
+            "artifacts", {}
+        ).get(
+            f"{report}.parquet"
+        )
+
+        if metadata is None:
+
+            raise FileNotFoundError(
+                "Scenario report unavailable"
+            )
 
         path = safe_path(
             self.scenario_root,
@@ -569,6 +578,9 @@ class ScenarioService:
 
             "sensitivity":
                 "absolute_impact_units DESC NULLS LAST, shock_id",
+            "candidate_comparison":
+                "Target_Date, SKU_ID, Region, Model",
+
         }[report]
 
         with duckdb.connect(

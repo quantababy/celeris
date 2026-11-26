@@ -680,6 +680,22 @@ class MacroScenarioService(ScenarioService):
                 "Macro source changed"
             )
 
+        # Verify all registered baseline artifacts
+        # again before publishing scenario results.
+
+        for artifact_name in manifest.get(
+            "artifacts", {}
+        ):
+
+            FrozenModelRegistry.verified_path(
+
+                self.root,
+
+                manifest,
+
+                artifact_name,
+            )
+
         identifier = uuid4().hex
 
         store = ScenarioArtifactStore(
