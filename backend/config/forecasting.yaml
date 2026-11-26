@@ -1,0 +1,51 @@
+
+version: 1
+
+forecast:
+  horizon: 19
+  season_length: 12
+
+history:
+  minimum_mean_observations: 3
+  mean_window: 12
+
+  minimum_trend_pairs: 6
+  trend_window: 24
+  maximum_annual_growth: 0.50
+
+intermittent:
+  alpha: 0.10
+  beta: 0.10
+  minimum_observations: 12
+  minimum_positive_orders: 2
+
+models:
+  enabled:
+    - naive
+    - historical_mean
+    - seasonal_naive
+    - seasonal_trend
+    - croston
+    - croston_sba
+    - tsb
+
+evaluation:
+  primary_metric: wape
+
+  metrics:
+    - mae
+    - rmse
+    - wape
+    - smape
+    - mase
+    - bias_units
+    - bias_pct
+
+  minimum_model_coverage: 1.0
+
+release:
+  allow_provisional_ws3: false
+  require_verified_artifacts: true
+
+  round_final_forecasts: true
+  enforce_nonnegative: true
