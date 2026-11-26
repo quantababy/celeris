@@ -41,3 +41,25 @@ release:
   allow_provisional_forecasts: true
   automatic_purchase_orders: false
   production_enabled: false
+
+planning:
+  enabled: true
+
+  maximum_batch_records: 1000
+
+  allow_manual_inventory_inputs: true
+
+  allow_baseline_forecasts: true
+  allow_direct_scenarios: true
+  allow_macro_scenarios: true
+
+  require_current_baseline: true
+  require_verified_artifacts: true
+
+  persist_input_definition: true
+
+  automatic_purchase_orders: false
+
+  maximum_inventory_age_days: 0
+
+  allow_mixed_inventory_snapshot_dates: false
