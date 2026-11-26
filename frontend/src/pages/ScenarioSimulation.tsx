@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Plus,
@@ -304,6 +304,19 @@ export default function ScenarioSimulation() {
           Refresh baseline
         </button>
       </header>
+      
+      <nav className="flex flex-wrap gap-3">
+        <span className="rounded-xl border border-teal-500/40 bg-teal-500/10 px-4 py-2 text-sm text-teal-400">
+          Direct demand
+        </span>
+
+        <Link
+          to="/simulation/macro"
+          className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-400 hover:text-teal-400"
+        >
+          Economic simulation
+        </Link>
+      </nav>
 
       {errors.length > 0 && (
         <div className="panel space-y-2 p-4">

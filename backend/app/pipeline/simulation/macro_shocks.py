@@ -156,10 +156,7 @@ class MacroShockEngine:
             request.origin
         )
 
-        origin_end = (
-            origin
-            + pd.offsets.MonthEnd(0)
-        )
+        origin_end = origin.to_period("M").end_time
 
         result = frame.copy(
             deep=True

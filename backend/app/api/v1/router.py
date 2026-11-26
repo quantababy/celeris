@@ -10,6 +10,7 @@ from app.api.v1.routes import (
     forecasts,
     analytics,
     scenarios,
+    macro_scenarios,
 )
 
 
@@ -23,3 +24,4 @@ api_router.include_router(features.router)
 api_router.include_router(forecasts.router)
 api_router.include_router(analytics.router)
 api_router.include_router(scenarios.router)
+api_router.include_router(macro_scenarios.router)

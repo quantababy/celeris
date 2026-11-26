@@ -150,8 +150,9 @@ export default function ScenarioComparisonChart({
       </div>
 
       <p className="text-xs text-slate-400">
-        Scenario estimates reflect explicit planner
-        assumptions. Missing totals remain unavailable.
+        Scenario estimates are conditional on the submitted
+        assumptions and the selected simulation method.
+        Missing totals remain unavailable.
         These results do not replace the official forecast.
       </p>
     </div>

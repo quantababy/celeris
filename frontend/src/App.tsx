@@ -6,6 +6,10 @@ import AppLayout from "./components/layout/AppLayout";
 
 import { navigationItems } from "./config/navigation";
 
+const MacroScenarioLab = lazy(
+  () => import("./pages/MacroScenarioLab"),
+);
+
 const ScenarioSimulation = lazy(
   () => import("./pages/ScenarioSimulation"),
 );
@@ -129,6 +133,10 @@ export default function App() {
           <Route
             path="/simulation"
             element={<ScenarioSimulation />}
+          />
+          <Route
+            path="/simulation/macro"
+            element={<MacroScenarioLab />}
           />
 
         </Route>
