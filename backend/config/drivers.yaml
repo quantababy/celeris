@@ -1,0 +1,42 @@
+
+version: 1
+
+availability:
+  contracts_confirmed: false
+  allow_projections: false
+
+transformations:
+  methods:
+    - level
+    - diff_1
+    - diff_12
+    - pct_1
+    - pct_12
+
+leadlag:
+  minimum_lag: 0
+  maximum_lag: 12
+  minimum_pairs: 36
+
+  demand_transform: diff_1
+  indicator_transform: diff_1
+
+significance:
+  alpha: 0.05
+  minimum_absolute_correlation: 0.30
+
+selection:
+  maximum_drivers: 3
+
+  # Conservative screening across dependent tests.
+  correction_method: by
+
+features:
+  historical_lags: [0, 1, 3, 6, 12]
+
+  include_target_aligned: true
+  include_availability_indicators: true
+
+# Populate only after inspecting the original
+# macroeconomic dataset and indicator definitions.
+indicators: []

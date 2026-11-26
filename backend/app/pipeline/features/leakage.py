@@ -37,6 +37,7 @@ ALLOWED_PREFIXES = (
     "coldstart_",
     "predecessor_",
     "target_",
+    "macro_",
 )
 
 
