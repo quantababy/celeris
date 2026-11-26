@@ -2,10 +2,17 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
-import ForecastIntelligence from "./pages/ForecastIntelligence";
 import AppLayout from "./components/layout/AppLayout";
 
 import { navigationItems } from "./config/navigation";
+
+const DemandExplorer = lazy(
+  () => import("./pages/DemandExplorer"),
+);
+
+const ForecastIntelligence = lazy(
+  () => import("./pages/ForecastIntelligence"),
+);
 
 const ExecutiveOverview = lazy(
   () => import("./pages/ExecutiveOverview")
@@ -110,6 +117,11 @@ export default function App() {
           <Route
             path="/forecast"
             element={<ForecastIntelligence />}
+          />
+
+          <Route
+            path="/demand"
+            element={<DemandExplorer />}
           />
 
         </Route>
