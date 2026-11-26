@@ -21,3 +21,31 @@ sensitivity:
 release:
   scenario_is_production_forecast: false
   allow_baseline_overwrite: false
+
+macro_simulation:
+  enabled: false
+
+  limits:
+    maximum_assumptions: 10
+    minimum_percentage_change: -50
+    maximum_percentage_change: 100
+    maximum_forecast_rows: 100000
+
+  availability:
+    require_verified_projections: true
+    allow_historical_modification: false
+    allow_projection_creation: false
+
+  rescoring:
+    freeze_model_selection: true
+    freeze_ensemble_weights: true
+    allow_retraining: false
+
+  parity:
+    absolute_tolerance: 0.000001
+    relative_tolerance: 0.0000001
+
+  release:
+    require_persisted_models: true
+    require_baseline_parity: true
+    allow_causal_claims: false
