@@ -2,7 +2,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
-
+import ForecastIntelligence from "./pages/ForecastIntelligence";
 import AppLayout from "./components/layout/AppLayout";
 
 import { navigationItems } from "./config/navigation";
@@ -105,6 +105,11 @@ export default function App() {
           <Route
             path="*"
             element={<NotFound />}
+          />
+
+          <Route
+            path="/forecast"
+            element={<ForecastIntelligence />}
           />
 
         </Route>

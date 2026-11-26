@@ -326,20 +326,25 @@ def test_final_forecast_report(
 
     print("\nPORTFOLIO MONTHLY FORECASTS")
 
-    print(
-        aggregates.loc[
-            aggregates["Level"].eq(
-                "portfolio"
-            ),
+    portfolio = aggregates.loc[
+        aggregates["Level"].eq("portfolio"),
+        [
+            "Target_Date",
+            "Point_Forecast",
+            "Coverage",
+        ],
+    ].copy()
 
-            [
-                "Target_Date",
-                "Point_Forecast",
-                "Coverage",
-            ]
-        ].round(4).to_string(
-            index=False
-        )
+    portfolio["Point_Forecast"] = (
+        portfolio["Point_Forecast"].round(4)
+    )
+
+    portfolio["Coverage"] = (
+        portfolio["Coverage"].round(4)
+    )
+
+    print(
+        portfolio.to_string(index=False)
     )
 
     submission = SubmissionBuilder(

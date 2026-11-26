@@ -7,6 +7,7 @@ from app.api.v1.routes import (
     cleaning,
     anomalies,
     features,
+    forecasts,
 )
 
 
@@ -17,3 +18,4 @@ api_router.include_router(ingestion.router)
 api_router.include_router(cleaning.router)
 api_router.include_router(anomalies.router)
 api_router.include_router(features.router)
+api_router.include_router(forecasts.router)
