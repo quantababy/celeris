@@ -86,3 +86,28 @@ forecast_review:
   maximum_absolute_bias_pct: 15.0
   evaluation_model: selected_policy
   evaluation_level: holdout
+workflow:
+  initial_status: open
+  require_resolution_note: true
+  allow_reopen: true
+
+  storage:
+    filename: exception_workflow.sqlite3
+    journal_mode: WAL
+    busy_timeout_ms: 10000
+    schema_version: 1
+
+  limits:
+    maximum_note_length: 4000
+    maximum_actor_length: 128
+    maximum_owner_length: 128
+    maximum_page_size: 500
+
+  recurrence:
+    automatically_reopen: false
+    flag_resolved_reappearance: true
+    auto_resolve_missing_cases: false
+
+  release:
+    authenticated_actor_required: true
+    automatic_operational_actions: false
