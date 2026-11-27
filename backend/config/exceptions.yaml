@@ -1,59 +1,54 @@
-
 version: 1
-
 limits:
   maximum_input_signals: 500000
   maximum_evidence_per_exception: 1000
   maximum_page_size: 500
-
 priority:
   critical:
-    - source_integrity_failure
-    - invalid_submission_keys
-
+  - source_integrity_failure
+  - invalid_submission_keys
+  - invalid_forecast_values
+  - invalid_prediction_interval
   high:
-    - master_data_conflict
-    - positive_post_eol_forecast
-    - positive_prelaunch_forecast
-    - approaching_eol
-    - existing_backorders
-    - supplier_constraint
-    - lead_time_physical_stock_exposure
-
+  - master_data_conflict
+  - positive_post_eol_forecast
+  - positive_prelaunch_forecast
+  - approaching_eol
+  - existing_backorders
+  - supplier_constraint
+  - lead_time_physical_stock_exposure
+  - post_eol
   medium:
-    - declining_demand
-    - historical_stockout
-    - confirmed_stockout
-    - incomplete_forecast
-    - insufficient_coldstart_evidence
-    - invalid_accounting
-
+  - declining_demand
+  - historical_stockout
+  - confirmed_stockout
+  - incomplete_forecast
+  - insufficient_coldstart_evidence
+  - invalid_accounting
+  - incomplete_forecast_evaluation
+  - elevated_forecast_error
+  - excessive_forecast_bias
+  - reorder_required
+  - insufficient_procurement_evidence
   review:
-    - growing_demand
-    - unverified_lifecycle
-    - unconfirmed_stockout_signal
-    - above_inventory_target
-
+  - growing_demand
+  - unverified_lifecycle
+  - unconfirmed_stockout_signal
+  - above_inventory_target
   default_priority: review
-
 deduplication:
   preserve_source_evidence: true
   merge_exact_exception_identity: true
-
 grouping:
   group_related_sku_region_signals: true
-
 workflow:
   initial_status: open
   require_resolution_note: true
   allow_reopen: true
-
 release:
   require_verified_artifacts: true
   allow_provisional_sources: true
-
   production_enabled: false
-
   automatic_resolution: false
   automatic_inventory_actions: false
   automatic_forecast_changes: false
@@ -61,28 +56,22 @@ sources:
   data_quality:
     enabled: true
     maximum_rows: 500000
-
   demand_anomaly:
     enabled: true
     maximum_rows: 500000
-
   forecast:
     enabled: true
     maximum_rows: 100000
-
   procurement:
     enabled: true
     maximum_rows: 10000
     require_explicit_plan: true
-
   lifecycle:
     enabled: true
     maximum_rows: 100000
-
   stockout:
     enabled: true
     maximum_rows: 500000
-
 source_verification:
   require_registered_artifacts: true
   require_checksum_validation: true
@@ -90,3 +79,10 @@ source_verification:
   require_current_lineage: true
   allow_partial_source_availability: true
   reject_corrupt_artifacts: true
+forecast_review:
+  minimum_scored_observations: 24
+  minimum_evaluation_coverage: 0.95
+  maximum_wape_pct: 30.0
+  maximum_absolute_bias_pct: 15.0
+  evaluation_model: selected_policy
+  evaluation_level: holdout
