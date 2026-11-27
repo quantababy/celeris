@@ -727,6 +727,20 @@ export default function ScenarioSimulation() {
                     {warning}
                   </p>
                 ))}
+
+                <Link
+                  to={{
+                    pathname: "/procurement",
+                    search: new URLSearchParams({
+                      kind: "direct_scenario",
+                      scenario: result.scenario_id,
+                      baseline: result.baseline_run_id,
+                    }).toString(),
+                  }}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-teal-500/30 bg-teal-500/10 px-4 py-2 text-sm text-teal-400 hover:bg-teal-500/20"
+                >
+                  Analyze procurement impact
+                </Link>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

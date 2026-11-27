@@ -6,6 +6,10 @@ import AppLayout from "./components/layout/AppLayout";
 
 import { navigationItems } from "./config/navigation";
 
+const ProcurementIntelligence = lazy(
+  () => import("./pages/ProcurementIntelligence"),
+);
+
 const MacroScenarioLab = lazy(
   () => import("./pages/MacroScenarioLab"),
 );
@@ -137,6 +141,10 @@ export default function App() {
           <Route
             path="/simulation/macro"
             element={<MacroScenarioLab />}
+          />
+          <Route
+            path="/procurement"
+            element={<ProcurementIntelligence />}
           />
 
         </Route>
