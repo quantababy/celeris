@@ -287,6 +287,183 @@ class ProcurementService:
                 False,
         }
 
+    
+    def available_scenarios(self):
+
+        import re
+
+        from app.services.scenario_service import (
+            ScenarioService,
+        )
+
+        config, _ = self.configuration()
+
+        adapter = ProcurementForecastAdapter(
+            self.root,
+            config=config,
+        )
+
+        try:
+
+            baseline, _, metadata = (
+                adapter.scenarios.baseline()
+            )
+
+        except ValueError as error:
+
+            raise ProcurementUnavailable(
+                str(error)
+            ) from error
+
+        scenario_service = ScenarioService(
+            self.root
+        )
+
+        directory = (
+            self.root
+            / "scenarios"
+            / "runs"
+        )
+
+        items = []
+
+        skipped = 0
+
+        methods = {
+            "planner_assumption":
+                "direct_scenario",
+
+            "frozen_model_delta":
+                "macro_scenario",
+        }
+
+        if directory.exists():
+
+            for folder in directory.iterdir():
+
+                if (
+                    not folder.is_dir()
+                    or folder.is_symlink()
+                    or not re.fullmatch(
+                        r"[a-f0-9]{32}",
+                        folder.name,
+                    )
+                ):
+                    continue
+
+                try:
+
+                    manifest = scenario_service.get(
+                        folder.name
+                    )
+
+                    if manifest.get(
+                        "status"
+                    ) != "completed":
+                        continue
+
+                    if manifest.get(
+                        "baseline_run_id"
+                    ) != baseline["run_id"]:
+                        continue
+
+                    if manifest.get(
+                        "baseline_sha256"
+                    ) != metadata["sha256"]:
+                        continue
+
+                    kind = methods.get(
+                        manifest.get("method")
+                    )
+
+                    if kind is None:
+                        continue
+
+                    switch = (
+                        "allow_direct_scenarios"
+
+                        if kind == "direct_scenario"
+
+                        else "allow_macro_scenarios"
+                    )
+
+                    if not config.get(
+                        "planning", {}
+                    ).get(switch, True):
+                        continue
+
+                    artifact = manifest[
+                        "artifacts"
+                    ]["records.parquet"]
+
+                    path = safe_path(
+                        self.root / "scenarios",
+                        artifact["path"],
+                    )
+
+                    verify_fingerprint(
+                        path,
+                        artifact,
+                    )
+
+                    items.append({
+
+                        "scenario_id":
+                            manifest["scenario_id"],
+
+                        "name":
+                            manifest["name"],
+
+                        "kind": kind,
+
+                        "baseline_run_id":
+                            manifest["baseline_run_id"],
+
+                        "finished_at":
+                            manifest.get("finished_at"),
+
+                        "provisional":
+                            manifest.get(
+                                "baseline_provisional",
+                                True,
+                            ),
+
+                        "demand_delta_pct":
+                            manifest.get(
+                                "summary", {}
+                            ).get("delta_pct"),
+                    })
+
+                except (
+                    ValueError,
+                    FileNotFoundError,
+                    KeyError,
+                    OSError,
+                ):
+
+                    skipped += 1
+
+        items.sort(
+
+            key=lambda item:
+                item["finished_at"] or "",
+
+            reverse=True,
+        )
+
+        return {
+
+            "baseline_run_id":
+                baseline["run_id"],
+
+            "total": len(items),
+
+            "skipped_invalid": skipped,
+
+            "items": items[:100],
+        }
+
+
     def run(self, request):
 
         request = (

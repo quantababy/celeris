@@ -224,3 +224,24 @@ export interface ProcurementReport<T> {
   offset: number;
   items: T[];
 }
+
+export interface AvailableScenario {
+  scenario_id: string;
+  name: string;
+
+  kind:
+    | "direct_scenario"
+    | "macro_scenario";
+
+  baseline_run_id: string;
+  finished_at: string | null;
+  provisional: boolean;
+  demand_delta_pct: number | null;
+}
+
+export interface AvailableScenarios {
+  baseline_run_id: string;
+  total: number;
+  skipped_invalid: number;
+  items: AvailableScenario[];
+}

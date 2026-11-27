@@ -97,6 +97,12 @@ def run(
         request=request,
     )
 
+@router.get("/scenarios")
+def available_scenarios():
+
+    return execute(
+        procurement_service.available_scenarios
+    )
 
 @router.get("/{plan_id}")
 def report(

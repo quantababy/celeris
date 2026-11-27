@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 
 import {
@@ -38,6 +37,7 @@ import {
   useRunProcurement,
   useLoadProcurement,
   useProcurementReport,
+  useAvailableScenarios,
 } from "../hooks/useProcurement";
 
 import type {
@@ -377,6 +377,19 @@ export default function ProcurementIntelligence() {
 
   const dimensions = baseline.data;
 
+  const availableScenarios =
+    useAvailableScenarios(
+      dimensions?.run_id ?? "",
+      sourceKind !== "baseline",
+    );
+
+  const compatibleScenarios =
+    availableScenarios.data?.items.filter(
+      (item) =>
+        item.kind === sourceKind &&
+        item.baseline_run_id === dimensions?.run_id,
+    ) ?? [];
+
   const planId = result?.plan_id ?? "";
 
   const recommendations =
@@ -462,6 +475,7 @@ export default function ProcurementIntelligence() {
     dimensions &&
     records.length > 0 &&
     records.every(({ value }) =>
+      value.inventory.as_of === planningDate &&
       validRecord(value, dimensions),
     ),
   );
@@ -520,20 +534,25 @@ export default function ProcurementIntelligence() {
   }
 
   function changeDate(date: string) {
-    setPlanningDate(date);
+    if (
+      records.length > 0 &&
+      date !== planningDate
+    ) {
+      const confirmed = window.confirm(
+        "Changing the planning date will clear inventory " +
+        "records because their quantities belong to " +
+        "the previous snapshot. Continue?",
+      );
 
-    setRecords((current) =>
-      current.map((record) => ({
-        ...record,
-        value: {
-          ...record.value,
-          inventory: {
-            ...record.value.inventory,
-            as_of: date,
-          },
-        },
-      })),
-    );
+      if (!confirmed) {
+        return;
+      }
+
+      setRecords([]);
+      setInputReference("");
+    }
+
+    setPlanningDate(date);
   }
 
   function acceptResult(
@@ -1024,6 +1043,57 @@ export default function ProcurementIntelligence() {
 
             {sourceKind !== "baseline" && (
               <div className="space-y-3">
+                <label className="block space-y-2">
+                  <span className="text-xs text-slate-400">
+                    Compatible saved scenarios
+                  </span>
+
+                  <select
+                    value={
+                      compatibleScenarios.some(
+                        (item) => item.scenario_id === scenarioId,
+                      ) ? scenarioId : ""
+                    }
+                    onChange={(event) =>
+                      setScenarioId(event.target.value)
+                    }
+                    className="filter-input w-full"
+                  >
+                    <option value="">Select saved scenario</option>
+                    {compatibleScenarios.map((item) => (
+                      <option key={item.scenario_id} value={item.scenario_id}>
+                        {item.name}
+                        {" · "}
+                        {item.demand_delta_pct === null
+                          ? "Impact unavailable"
+                          : `${item.demand_delta_pct.toFixed(2)}% demand impact`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {availableScenarios.isFetching && (
+                  <p className="text-xs text-slate-400">
+                    Loading compatible scenarios…
+                  </p>
+                )}
+
+                {availableScenarios.isError && (
+                  <p className="text-xs text-amber-300">
+                    Scenario discovery unavailable.
+                    You may still enter a saved scenario ID manually.
+                  </p>
+                )}
+
+                {!availableScenarios.isFetching &&
+                  !availableScenarios.isError &&
+                  compatibleScenarios.length === 0 && (
+                    <p className="text-xs text-slate-500">
+                      No compatible scenarios found for this
+                      forecast baseline and simulation method.
+                    </p>
+                  )}
+
                 <label className="block space-y-2">
                   <span className="text-xs text-slate-400">
                     Saved scenario identifier

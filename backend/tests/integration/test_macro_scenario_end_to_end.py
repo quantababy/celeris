@@ -1169,3 +1169,315 @@ def test_tampered_model_rejected(
         workspace["service"].run(
             payload()
         )
+
+
+from app.services.procurement_service import (
+    ProcurementService,
+)
+
+from app.pipeline.procurement.forecast_adapter import (
+    ProcurementUnavailable,
+)
+
+
+def procurement_payload(
+    scenario_id=None,
+    source_kind="baseline",
+):
+
+    source = {
+        "kind": source_kind,
+        "baseline_run_id": "baseline",
+    }
+
+    if scenario_id is not None:
+        source["scenario_id"] = scenario_id
+
+    return {
+        "name": "Economic procurement experiment",
+
+        "planning_date": "2026-11-01",
+
+        "source": source,
+
+        "records": [{
+            "inventory": {
+                "sku": "A",
+                "region": "India",
+                "as_of": "2026-11-01",
+                "on_hand": 20,
+                "on_order": 0,
+                "backorders": 0,
+            },
+
+            "supplier": {
+                "lead_time_days": 30,
+                "review_days": 31,
+                "minimum_order_quantity": 0,
+                "pack_size": 1,
+                "unit_cost": 50,
+                "currency": "INR",
+            },
+
+            "safety_stock": {
+                "method": "manual",
+                "manual_units": 25,
+                "evidence_reference":
+                    "Synthetic planning buffer",
+            },
+        }],
+
+        "input_reference":
+            "Synthetic inventory snapshot",
+
+        "allow_provisional": True,
+
+        "compare_with_baseline": True,
+    }
+
+
+def test_macro_to_procurement(workspace):
+
+    macro = workspace["service"].run(
+        payload(10)
+    )
+
+    service = ProcurementService(
+        workspace["root"]
+    )
+
+    baseline = service.run(
+        procurement_payload()
+    )
+
+    scenario = service.run(
+        procurement_payload(
+            scenario_id=macro["scenario_id"],
+            source_kind="macro_scenario",
+        )
+    )
+
+    old = baseline["summary"][
+        "complete_recommended_units"
+    ]
+
+    new = scenario["summary"][
+        "complete_recommended_units"
+    ]
+
+    assert old is not None
+    assert new is not None
+
+    assert new > old
+
+    comparison = scenario[
+        "comparison_summary"
+    ]
+
+    assert comparison[
+        "complete_delta_order_units"
+    ] == new - old
+
+    assert comparison[
+        "known_delta_cost_by_currency"
+    ]["INR"] == pytest.approx(
+        (new - old) * 50
+    )
+
+    assert not scenario["production_ready"]
+
+    assert not scenario[
+        "automatic_purchase_order"
+    ]
+
+
+def test_macro_zero_shock_procurement(workspace):
+
+    macro = workspace["service"].run(
+        payload(shocks=False)
+    )
+
+    service = ProcurementService(
+        workspace["root"]
+    )
+
+    result = service.run(
+        procurement_payload(
+            scenario_id=macro["scenario_id"],
+            source_kind="macro_scenario",
+        )
+    )
+
+    assert result["comparison_summary"][
+        "complete_delta_order_units"
+    ] == 0
+
+
+def test_macro_negative_procurement(workspace):
+
+    macro = workspace["service"].run(
+        payload(-10)
+    )
+
+    service = ProcurementService(
+        workspace["root"]
+    )
+
+    result = service.run(
+        procurement_payload(
+            scenario_id=macro["scenario_id"],
+            source_kind="macro_scenario",
+        )
+    )
+
+    assert result["comparison_summary"][
+        "complete_delta_order_units"
+    ] < 0
+
+
+def test_macro_procurement_wrong_method(workspace):
+
+    macro = workspace["service"].run(
+        payload(10)
+    )
+
+    service = ProcurementService(
+        workspace["root"]
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="method",
+    ):
+        service.run(
+            procurement_payload(
+                scenario_id=macro["scenario_id"],
+                source_kind="direct_scenario",
+            )
+        )
+
+
+def test_macro_procurement_immutable(workspace):
+
+    macro = workspace["service"].run(
+        payload(10)
+    )
+
+    root = workspace["root"]
+
+    artifacts = macro["artifacts"]
+
+    before = {
+        name: fingerprint_file(
+            root / "scenarios" / meta["path"]
+        )["sha256"]
+
+        for name, meta in artifacts.items()
+    }
+
+    service = ProcurementService(root)
+
+    service.run(
+        procurement_payload(
+            scenario_id=macro["scenario_id"],
+            source_kind="macro_scenario",
+        )
+    )
+
+    after = {
+        name: fingerprint_file(
+            root / "scenarios" / meta["path"]
+        )["sha256"]
+
+        for name, meta in artifacts.items()
+    }
+
+    assert before == after
+
+    assert read_forecast_manifest(
+        root
+    ) == workspace["manifest"]
+
+
+def test_macro_procurement_smoke(workspace):
+
+    service = ProcurementService(
+        workspace["root"]
+    )
+
+    results = []
+
+    for magnitude in [-10, 0, 10]:
+
+        macro = workspace["service"].run(
+            payload(magnitude)
+        )
+
+        plan = service.run(
+            procurement_payload(
+                scenario_id=macro["scenario_id"],
+                source_kind="macro_scenario",
+            )
+        )
+
+        summary = plan["summary"]
+
+        comparison = plan[
+            "comparison_summary"
+        ]
+
+        results.append({
+            "IPI_Shock_Pct": magnitude,
+
+            "Demand_Impact_Pct":
+                macro["summary"]["delta_pct"],
+
+            "Recommended_Units":
+                summary["complete_recommended_units"],
+
+            "Additional_Units":
+                comparison["complete_delta_order_units"],
+
+            "Estimated_Cost_INR":
+                summary[
+                    "known_estimated_cost_by_currency"
+                ]["INR"],
+
+            "Additional_Cost_INR":
+                comparison[
+                    "known_delta_cost_by_currency"
+                ]["INR"],
+
+            "ML_Parity":
+                macro["ml_parity"]["passed"],
+
+            "Ensemble_Parity":
+                macro["ensemble_parity"]["passed"],
+        })
+
+    report = pd.DataFrame(results)
+
+    assert report.loc[
+        report["IPI_Shock_Pct"].eq(0),
+        "Additional_Units",
+    ].iloc[0] == 0
+
+    assert report.loc[
+        report["IPI_Shock_Pct"].eq(10),
+        "Additional_Units",
+    ].iloc[0] > 0
+
+    assert report.loc[
+        report["IPI_Shock_Pct"].eq(-10),
+        "Additional_Units",
+    ].iloc[0] < 0
+
+    print("\nECONOMIC PROCUREMENT SENSITIVITY")
+
+    print(
+        report.round(4).to_string(index=False)
+    )
+
+    print(
+        "\nMACRO TO PROCUREMENT SMOKE TEST PASSED"
+    )

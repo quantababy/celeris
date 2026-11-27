@@ -7,9 +7,21 @@ import type {
   ProcurementManifest,
   ProcurementReport,
   ProcurementPriority,
+  AvailableScenarios,
 } from "../types/procurement";
 
 export const procurementService = {
+
+  async scenarios(signal?: AbortSignal) {
+  const { data } =
+    await api.get<AvailableScenarios>(
+      "/procurement/scenarios",
+      { signal },
+    );
+
+  return data;
+},
+
   async baseline(signal?: AbortSignal) {
     const { data } =
       await api.get<ProcurementBaseline>(

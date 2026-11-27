@@ -706,3 +706,440 @@ def test_api_execution(
     )
 
     print("\nPROCUREMENT API SMOKE TEST PASSED")
+
+
+from app.pipeline.procurement.forecast_adapter import (
+    ProcurementForecastAdapter,
+)
+
+from app.pipeline.forecasting.contracts import (
+    FORECAST_KEYS,
+)
+
+
+def test_scenario_artifact_tampering(
+    workspace,
+    scenario,
+):
+
+    path = (
+        workspace["root"]
+        / "scenarios"
+        / scenario["artifacts"][
+            "records.parquet"
+        ]["path"]
+    )
+
+    with path.open("ab") as file:
+        file.write(b"tampered")
+
+    with pytest.raises(ValueError):
+
+        workspace["service"].run(
+            payload(
+                source={
+                    "kind": "direct_scenario",
+                    "baseline_run_id": "baseline",
+                    "scenario_id":
+                        scenario["scenario_id"],
+                }
+            )
+        )
+
+
+def test_stale_baseline_rejected(workspace):
+
+    with pytest.raises(
+        ProcurementUnavailable
+    ):
+
+        workspace["service"].run(
+            payload(
+                source={
+                    "kind": "baseline",
+                    "baseline_run_id": "older_run",
+                }
+            )
+        )
+
+
+def test_outside_forecast_horizon(workspace):
+
+    request = payload(
+        planning_date="2027-03-01"
+    )
+
+    request["records"][0][
+        "inventory"
+    ]["as_of"] = "2027-03-01"
+
+    with pytest.raises(
+        ValueError,
+        match="outside forecast horizon",
+    ):
+        workspace["service"].run(request)
+
+
+def test_invalid_plan_identifier(workspace):
+
+    with pytest.raises(ValueError):
+
+        workspace["service"].get(
+            "../invalid"
+        )
+
+
+def test_missing_plan(workspace):
+
+    with pytest.raises(FileNotFoundError):
+
+        workspace["service"].get(
+            "a" * 32
+        )
+
+
+def test_invalid_report_type(workspace):
+
+    with pytest.raises(ValueError):
+
+        workspace["service"].results(
+            "a" * 32,
+            report="../private",
+        )
+
+
+def test_invalid_report_pagination(workspace):
+
+    with pytest.raises(ValueError):
+
+        workspace["service"].results(
+            "a" * 32,
+            limit=501,
+        )
+
+
+def test_invalid_priority(workspace):
+
+    with pytest.raises(ValueError):
+
+        workspace["service"].results(
+            "a" * 32,
+            priority="invalid",
+        )
+
+
+def test_unknown_forecast_remains_unknown(
+    workspace,
+):
+
+    raw = pd.DataFrame({
+
+        "Origin": pd.Timestamp(
+            "2026-10-01"
+        ),
+
+        "Target_Date": pd.Timestamp(
+            "2026-11-01"
+        ),
+
+        "SKU_ID": ["A"],
+
+        "Region": ["India"],
+
+        "Horizon": [1],
+
+        "Scenario_Units": [
+            float("nan")
+        ],
+    })
+
+    result = ProcurementForecastAdapter.prepare(
+        raw,
+        "Scenario_Units",
+    )
+
+    assert result[
+        "Point_Forecast"
+    ].isna().all()
+
+    assert set(FORECAST_KEYS).issubset(
+        result.columns
+    )
+
+
+def test_disabled_forecast_source(workspace):
+
+    from app.pipeline.procurement.planning_contracts import (
+        DemandSource,
+    )
+
+    adapter = ProcurementForecastAdapter(
+
+        workspace["root"],
+
+        config={
+            "planning": {
+                "allow_baseline_forecasts": False,
+            },
+        },
+    )
+
+    with pytest.raises(
+        ProcurementUnavailable,
+        match="disabled",
+    ):
+
+        adapter.load(
+            DemandSource(
+                kind="baseline",
+                baseline_run_id="baseline",
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [-1.0, float("inf")],
+)
+def test_invalid_forecast_demand(value):
+
+    frame = pd.DataFrame({
+
+        "Origin": pd.Timestamp(
+            "2026-10-01"
+        ),
+
+        "Target_Date": pd.Timestamp(
+            "2026-11-01"
+        ),
+
+        "SKU_ID": ["A"],
+
+        "Region": ["India"],
+
+        "Horizon": [1],
+
+        "Point_Forecast": [value],
+    })
+
+    with pytest.raises(ValueError):
+
+        ProcurementForecastAdapter.prepare(
+            frame,
+            "Point_Forecast",
+        )
+
+
+@pytest.fixture
+def procurement_client(
+    workspace,
+    monkeypatch,
+):
+
+    monkeypatch.setattr(
+        procurement,
+        "procurement_service",
+        workspace["service"],
+    )
+
+    app = FastAPI()
+
+    app.include_router(
+        procurement.router,
+        prefix="/api/v1",
+    )
+
+    return TestClient(app)
+
+
+def test_api_missing_plan(
+    procurement_client,
+):
+
+    response = procurement_client.get(
+        "/api/v1/procurement/" + "a" * 32
+    )
+
+    assert response.status_code == 404
+
+
+def test_api_invalid_identifier(
+    procurement_client,
+):
+
+    response = procurement_client.get(
+        "/api/v1/procurement/invalid"
+    )
+
+    assert response.status_code == 422
+
+
+def test_api_missing_provisional_permission(
+    procurement_client,
+):
+
+    response = procurement_client.post(
+        "/api/v1/procurement/run",
+        json=payload(
+            allow_provisional=False
+        ),
+    )
+
+    assert response.status_code == 409
+
+
+def test_api_concurrent_execution(
+    workspace,
+    procurement_client,
+):
+
+    service = workspace["service"]
+
+    service.lock.acquire()
+
+    try:
+
+        response = procurement_client.post(
+            "/api/v1/procurement/run",
+            json=payload(),
+        )
+
+        assert response.status_code == 409
+
+    finally:
+
+        service.lock.release()
+
+
+def test_api_invalid_inventory(
+    procurement_client,
+):
+
+    request = payload()
+
+    request["records"][0][
+        "inventory"
+    ]["on_hand"] = -10
+
+    response = procurement_client.post(
+        "/api/v1/procurement/run",
+        json=request,
+    )
+
+    assert response.status_code == 422
+
+
+def test_api_invalid_report(
+    procurement_client,
+):
+
+    response = procurement_client.get(
+
+        "/api/v1/procurement/"
+        + "a" * 32
+        + "/results",
+
+        params={
+            "report": "unsupported",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_api_invalid_pagination(
+    procurement_client,
+):
+
+    response = procurement_client.get(
+
+        "/api/v1/procurement/"
+        + "a" * 32
+        + "/results",
+
+        params={
+            "limit": 501,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_api_missing_comparison(
+    procurement_client,
+):
+
+    created = procurement_client.post(
+        "/api/v1/procurement/run",
+        json=payload(),
+    )
+
+    assert created.status_code == 200
+
+    identifier = created.json()[
+        "plan_id"
+    ]
+
+    response = procurement_client.get(
+
+        f"/api/v1/procurement/{identifier}/results",
+
+        params={
+            "report": "comparison",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_scenario_discovery(
+    workspace,
+    scenario,
+):
+
+    result = workspace[
+        "service"
+    ].available_scenarios()
+
+    assert result["baseline_run_id"] == (
+        "baseline"
+    )
+
+    assert result["total"] == 1
+
+    item = result["items"][0]
+
+    assert item["scenario_id"] == (
+        scenario["scenario_id"]
+    )
+
+    assert item["kind"] == "direct_scenario"
+
+
+def test_empty_scenario_discovery(workspace):
+
+    result = workspace[
+        "service"
+    ].available_scenarios()
+
+    assert result["total"] == 0
+
+    assert result["items"] == []
+
+
+def test_api_scenario_discovery(
+    procurement_client,
+    scenario,
+):
+
+    response = procurement_client.get(
+        "/api/v1/procurement/scenarios"
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["total"] == 1
+
+    assert response.json()["items"][0][
+        "scenario_id"
+    ] == scenario["scenario_id"]

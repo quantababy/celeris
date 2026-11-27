@@ -91,3 +91,27 @@ export function useProcurementReport<T>(
     staleTime: 60000,
   });
 }
+
+export function useAvailableScenarios(
+  baselineRunId: string,
+  enabled = true,
+) {
+  return useQuery({
+
+    queryKey: [
+      "procurement",
+      "available-scenarios",
+      baselineRunId,
+    ],
+
+    queryFn: ({ signal }) =>
+      procurementService.scenarios(signal),
+
+    enabled:
+      enabled && Boolean(baselineRunId),
+
+    retry: false,
+
+    staleTime: 30000,
+  });
+}
