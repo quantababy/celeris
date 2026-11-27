@@ -1,0 +1,59 @@
+
+version: 1
+
+limits:
+  maximum_input_signals: 500000
+  maximum_evidence_per_exception: 1000
+  maximum_page_size: 500
+
+priority:
+  critical:
+    - source_integrity_failure
+    - invalid_submission_keys
+
+  high:
+    - master_data_conflict
+    - positive_post_eol_forecast
+    - positive_prelaunch_forecast
+    - approaching_eol
+    - existing_backorders
+    - supplier_constraint
+    - lead_time_physical_stock_exposure
+
+  medium:
+    - declining_demand
+    - historical_stockout
+    - confirmed_stockout
+    - incomplete_forecast
+    - insufficient_coldstart_evidence
+    - invalid_accounting
+
+  review:
+    - growing_demand
+    - unverified_lifecycle
+    - unconfirmed_stockout_signal
+    - above_inventory_target
+
+  default_priority: review
+
+deduplication:
+  preserve_source_evidence: true
+  merge_exact_exception_identity: true
+
+grouping:
+  group_related_sku_region_signals: true
+
+workflow:
+  initial_status: open
+  require_resolution_note: true
+  allow_reopen: true
+
+release:
+  require_verified_artifacts: true
+  allow_provisional_sources: true
+
+  production_enabled: false
+
+  automatic_resolution: false
+  automatic_inventory_actions: false
+  automatic_forecast_changes: false
