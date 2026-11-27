@@ -45,6 +45,12 @@ import type {
   StockoutReport,
 } from "../../types/productIntelligence";
 
+import ProductTransitionChart from
+  "./ProductTransitionChart";
+
+import LifecycleExposureChart from
+  "./LifecycleExposureChart";
+
 const PAGE_SIZE = 50;
 
 type ReportName =
@@ -923,8 +929,10 @@ export default function ProductIntelligenceWorkspace({
     runId,
     allowStale,
   );
-
-  const summary = summaryQuery.data?.summary;
+  
+  const summary = summaryQuery.isError
+  ? undefined
+  : summaryQuery.data?.summary;
 
   const latestId =
     status.data?.latest_report?.run_id;
@@ -937,6 +945,9 @@ export default function ProductIntelligenceWorkspace({
       status.data?.latest_report
         ?.lineage.current === false
     );
+
+  const reportDisplayAllowed =
+  !lineageStale || allowStale;
 
   const reportAvailable = Boolean(
     manifest.data?.artifacts[
@@ -1408,7 +1419,21 @@ export default function ProductIntelligenceWorkspace({
         </section>
       )}
 
-      {summary && (
+        {lineageStale && !allowStale && (
+    <section className="panel space-y-3 p-6">
+      <h2 className="font-semibold text-amber-300">
+        Analytical report is stale
+      </h2>
+
+      <p className="text-sm text-slate-400">
+        Upstream analytical runs have changed.
+        Generate a new report or explicitly authorize
+        historical report inspection.
+      </p>
+    </section>
+  )}
+
+      {summary && reportDisplayAllowed && (
         <>
           <section className="panel space-y-3 p-5">
             <div className="flex flex-wrap items-center gap-3">
@@ -1749,6 +1774,28 @@ export default function ProductIntelligenceWorkspace({
               summaries remain portfolio-wide.
             </p>
           </section>
+
+
+          {reportAvailable &&
+            !report.isError &&
+            !report.isFetching &&
+            mode === "lifecycle" &&
+            definition.name === "transitions" && (
+              <ProductTransitionChart
+                rows={report.data?.items ?? []}
+              />
+            )}
+
+          {reportAvailable &&
+            !report.isError &&
+            !report.isFetching &&
+            mode === "lifecycle" &&
+            definition.name === "exposure" && (
+              <LifecycleExposureChart
+                rows={report.data?.items ?? []}
+              />
+            )}
+
 
           {!reportAvailable ? (
             <section className="panel p-8 text-center text-sm text-slate-400">

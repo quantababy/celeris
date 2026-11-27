@@ -28,7 +28,9 @@ from app.pipeline.product_intelligence.engine import (
 
 
 @pytest.fixture
-def workspace(tmp_path):
+def workspace(tmp_path, request):
+
+    confirmed_lifecycle = getattr(request, "param", False)
 
     root = tmp_path / "outputs"
 
@@ -53,7 +55,7 @@ def workspace(tmp_path):
         yaml.safe_dump({
 
             "contracts_confirmed":
-                False,
+                confirmed_lifecycle,
         }),
 
         encoding="utf-8",
@@ -92,13 +94,13 @@ def workspace(tmp_path):
             "lifecycle": {
 
                 "master_availability_confirmed":
-                    False,
+                    confirmed_lifecycle,
             },
 
             "release": {
 
                 "historical_availability_confirmed":
-                    False,
+                    confirmed_lifecycle,
             },
         }),
 
@@ -1711,3 +1713,435 @@ def test_enriched_product_api_smoke(
     print(
         "\nCOMPLETE PRODUCT INTELLIGENCE API SMOKE TEST PASSED"
     )
+
+@pytest.mark.parametrize("workspace", [True], indirect=True)
+def test_confirmed_lifecycle_enriched_report(
+    enriched_workspace,
+):
+
+    workspace = enriched_workspace
+    root = workspace["root"]
+
+    adapter = workspace["adapter"]
+
+    service = ProductIntelligenceService(
+        root=root,
+        source_adapter=adapter,
+    )
+
+    report = service.run(
+        allow_provisional=True,
+        include_forecast=True,
+    )
+
+    assert report["forecast_status"]["available"]
+
+    summary = report["summary"]
+
+    assert summary["lifecycle"][
+        "verified_master_products"
+    ] == 1
+
+    assert summary["forecast_exposure"][
+        "complete_forecast_units"
+    ] == 310
+
+    assert summary["forecast_exposure"][
+        "complete_post_eol_units"
+    ] == 70
+
+    exposure = service.records("exposure")
+
+    row = exposure["items"][0]
+
+    assert row["through_eol_forecast_units"] == 240
+
+    assert row["post_eol_forecast_units"] == 70
+
+    assert row["post_eol_share_pct"] == (
+        pytest.approx(70 / 310 * 100)
+    )
+
+    queue = service.records(
+        "lifecycle_review",
+        priority="high",
+    )
+
+    signals = {
+        item["signal"]
+        for item in queue["items"]
+    }
+
+    assert "approaching_eol" in signals
+
+    assert "positive_post_eol_forecast" in signals
+
+    assert not report["automatic_actions"]
+
+    print("\nCONFIRMED LIFECYCLE INTEGRATION PASSED")
+
+    print(pd.DataFrame(
+        exposure["items"]
+    ).to_string(index=False))
+
+
+def test_stockout_reconstruction_report(workspace):
+
+    from app.pipeline.anomalies.stockouts import (
+        StockoutEngine,
+    )
+
+    from app.pipeline.anomalies.reconstruction import (
+        DemandReconstructor,
+    )
+
+    adapter = workspace["adapter"]
+
+    context = adapter.load(
+        allow_provisional=True,
+    )
+
+    history = context["history"]
+
+    grid = history[
+        [
+            "Date",
+            "SKU_ID",
+            "Region",
+            "Units_Observed",
+            "row_status",
+        ]
+    ].copy()
+
+    accounting_source = pd.DataFrame({
+        "Date": ["2026-10-01"],
+        "SKU_ID": ["A"],
+        "Region": ["India"],
+        "Shipped_Units": [100],
+        "Backordered_Units": [40],
+        "Lost_Sales": [30],
+        "Carried_In_Backlog": [10],
+    })
+
+    accounting = StockoutEngine().analyze(
+        accounting_source
+    )
+
+    reconstructed = DemandReconstructor(
+        contracts_confirmed=True,
+    ).reconstruct(
+        grid,
+        accounting,
+    )
+
+    reconstructed["final_anomaly"] = "none"
+
+    mask = reconstructed["Date"].eq(
+        pd.Timestamp("2026-10-01")
+    )
+
+    reconstructed.loc[
+        mask,
+        "final_anomaly",
+    ] = "A13"
+
+    store = AnomalyArtifactStore(
+        workspace["root"],
+        "stockout_reconstruction",
+    )
+
+    store.write_frame(
+        "clean/demand_unconstrained.parquet",
+        reconstructed,
+    )
+
+    store.write_frame(
+        "reports/stockout_report.parquet",
+        accounting,
+    )
+
+    manifest = {
+        **workspace["anomalies"],
+        "run_id": "stockout_reconstruction",
+    }
+
+    store.publish(manifest)
+
+    service = ProductIntelligenceService(
+        root=workspace["root"],
+        source_adapter=adapter,
+    )
+
+    report = service.run(
+        allow_provisional=True,
+        include_forecast=False,
+    )
+
+    stockout = report["summary"]["stockouts"]
+
+    assert stockout["confirmed_stockout_rows"] == 1
+
+    assert stockout[
+        "accounting_lost_sales_units"
+    ] == 30
+
+    assert stockout[
+        "accounting_backordered_units"
+    ] == 40
+
+    assert stockout[
+        "accounting_carried_in_units"
+    ] == 10
+
+    assert stockout[
+        "accounting_net_adjustment"
+    ] == 60
+
+    assert stockout[
+        "observed_comparable_units"
+    ] == 2200
+
+    assert stockout[
+        "unconstrained_comparable_units"
+    ] == 2260
+
+    assert not stockout[
+        "lost_sales_coverage_verified"
+    ]
+
+    review = service.records(
+        "stockout_review",
+        stockout_category="confirmed_stockout",
+    )
+
+    assert review["total"] == 1
+
+    assert review["items"][0][
+        "Demand_Adjustment"
+    ] == 60
+
+    assert not report["automatic_actions"]
+
+    print("\nSTOCKOUT REPORT INTEGRATION PASSED")
+
+    print(stockout)
+
+
+def test_persisted_stockout_and_lifecycle_run_identity(
+    product_client,
+):
+
+    response = product_client.post(
+        "/api/v1/lifecycle/run",
+        json={
+            "allow_provisional": True,
+            "include_forecast": False,
+        },
+    )
+
+    assert response.status_code == 200
+
+    identifier = response.json()["run_id"]
+
+    lifecycle_response = product_client.get(
+        "/api/v1/lifecycle/summary",
+        params={"run_id": identifier},
+    )
+
+    stockout_response = product_client.get(
+        "/api/v1/stockouts/summary",
+        params={"run_id": identifier},
+    )
+
+    assert lifecycle_response.status_code == 200
+
+    assert stockout_response.status_code == 200
+
+    lifecycle_data = lifecycle_response.json()
+    stockout_data = stockout_response.json()
+
+    assert lifecycle_data["run_id"] == (
+        stockout_data["run_id"]
+    )
+
+    assert lifecycle_data["provenance"] == (
+        stockout_data["provenance"]
+    )
+
+    assert lifecycle_data["summary"][
+        "stockouts"
+    ] == stockout_data["summary"]
+
+def test_product_api_concurrent_execution(
+    product_client,
+    product_service,
+):
+
+    product_service.lock.acquire()
+
+    try:
+
+        response = product_client.post(
+            "/api/v1/lifecycle/run",
+            json={
+                "allow_provisional": True,
+            },
+        )
+
+        assert response.status_code == 409
+
+    finally:
+
+        product_service.lock.release()
+
+
+def test_stockout_status_api(product_client):
+
+    response = product_client.get(
+        "/api/v1/stockouts/status"
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()[
+        "historical_available"
+    ]
+
+    assert not response.json()[
+        "source_artifacts_validated"
+    ]
+
+
+def test_product_api_invalid_manifest_id(
+    product_client,
+):
+
+    response = product_client.get(
+        "/api/v1/lifecycle/manifest",
+        params={"run_id": "invalid"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_product_api_extra_request_fields(
+    product_client,
+):
+
+    response = product_client.post(
+        "/api/v1/lifecycle/run",
+        json={
+            "allow_provisional": True,
+            "automatic_actions": True,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_product_api_missing_optional_exposure(
+    product_client,
+):
+
+    response = product_client.post(
+        "/api/v1/lifecycle/run",
+        json={
+            "allow_provisional": True,
+            "include_forecast": False,
+        },
+    )
+
+    assert response.status_code == 200
+
+    response = product_client.get(
+        "/api/v1/lifecycle/exposure"
+    )
+
+    assert response.status_code == 404
+
+
+def test_product_api_missing_optional_coldstart(
+    product_client,
+):
+
+    response = product_client.post(
+        "/api/v1/lifecycle/run",
+        json={
+            "allow_provisional": True,
+            "include_forecast": False,
+        },
+    )
+
+    assert response.status_code == 200
+
+    response = product_client.get(
+        "/api/v1/lifecycle/coldstart"
+    )
+
+    assert response.status_code == 404
+
+
+def test_product_summary_artifact_integrity(
+    product_service,
+):
+
+    manifest = product_service.run(
+        allow_provisional=True,
+    )
+
+    path = (
+        product_service.report_root
+        / manifest["artifacts"][
+            "summary.json"
+        ]["path"]
+    )
+
+    path.write_text(
+        '{"production_ready": true}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        (ValueError, RuntimeError)
+    ):
+
+        product_service.summary()
+
+
+def test_product_report_invalid_page_size(
+    product_service,
+):
+
+    with pytest.raises(ValueError):
+
+        product_service.records(
+            "portfolio",
+            limit=501,
+        )
+
+
+def test_product_report_negative_offset(
+    product_service,
+):
+
+    with pytest.raises(ValueError):
+
+        product_service.records(
+            "portfolio",
+            offset=-1,
+        )
+
+
+def test_product_report_invalid_summary_section(
+    product_service,
+):
+
+    product_service.run(
+        allow_provisional=True,
+    )
+
+    with pytest.raises(ValueError):
+
+        product_service.summary(
+            section="unsupported"
+        )
