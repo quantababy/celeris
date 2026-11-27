@@ -49,6 +49,14 @@ const NotFound = lazy(
   () => import("./pages/NotFound")
 );
 
+const LifecycleIntelligence = lazy(
+  () => import("./pages/LifecycleIntelligence"),
+);
+
+const StockoutIntelligence = lazy(
+  () => import("./pages/StockoutIntelligence"),
+);
+
 const implemented = new Set([
   "/",
   "/data-health",
@@ -145,6 +153,15 @@ export default function App() {
           <Route
             path="/procurement"
             element={<ProcurementIntelligence />}
+          />
+          <Route
+            path="/lifecycle"
+            element={<LifecycleIntelligence />}
+          />
+
+          <Route
+            path="/stockouts"
+            element={<StockoutIntelligence />}
           />
 
         </Route>
