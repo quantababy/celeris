@@ -55,3 +55,32 @@ release:
   production_enabled: false
   automatic_lifecycle_changes: false
   automatic_inventory_actions: false
+
+  forecast_exposure:
+  maximum_forecast_rows: 100000
+
+  near_term_months: 3
+
+  require_verified_lifecycle: true
+
+  preserve_unknown_forecasts: true
+
+  flag_post_eol_demand: true
+
+coldstart_evidence:
+  minimum_history_months: 6
+
+  minimum_peer_coverage: 0.75
+
+  include_candidate_evidence: true
+
+  allow_unverified_confidence_scores: false
+
+sources:
+  allow_provisional: true
+
+  require_current_lineage: true
+
+  require_configuration_fingerprints: true
+
+  optional_forecast_enrichment: true
