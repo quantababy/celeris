@@ -84,3 +84,24 @@ sources:
   require_configuration_fingerprints: true
 
   optional_forecast_enrichment: true
+
+reporting:
+  enabled: true
+
+  maximum_page_size: 500
+
+  default_page_size: 50
+
+  persist_historical_records: true
+
+  persist_forecast_evidence: true
+
+  require_explicit_provisional_authorization: true
+
+  require_current_source_lineage: true
+
+  include_forecast_enrichment: true
+
+  publish_latest_manifest: true
+
+  allow_automatic_actions: false

@@ -602,3 +602,1112 @@ def test_artifact_to_engine_integration(
     assert adapter.revalidate(
         context
     )
+
+from app.pipeline.features.artifacts import (
+    FeatureArtifactStore,
+)
+
+from app.pipeline.forecasting.reports import (
+    BacktestArtifactStore,
+)
+
+from app.pipeline.forecasting.artifacts import (
+    ForecastArtifactStore,
+)
+
+from app.pipeline.forecasting.contracts import (
+    FORECAST_KEYS,
+)
+
+from app.services.product_intelligence_service import (
+    ProductIntelligenceService,
+)
+
+from app.pipeline.product_intelligence.artifacts import (
+    read_product_manifest,
+)
+
+from fastapi import FastAPI
+
+from fastapi.testclient import TestClient
+
+from app.api.v1.routes import (
+    lifecycle,
+    stockouts,
+)
+
+
+@pytest.fixture
+def enriched_workspace(workspace):
+
+    root = workspace["root"]
+
+    inference = pd.DataFrame({
+
+        "Origin":
+            pd.Timestamp("2026-10-01"),
+
+        "Target_Date":
+            pd.date_range(
+
+                "2026-11-01",
+
+                periods=6,
+
+                freq="MS",
+            ),
+
+        "SKU_ID": "A",
+
+        "Region": "India",
+
+        "Horizon": list(range(1, 7)),
+
+        "rolling_12_count": 12,
+
+        "Predecessor_SKU": pd.NA,
+    })
+
+    features = FeatureArtifactStore(
+
+        root,
+
+        "features",
+    )
+
+    features.write_parquet(
+
+        "features/inference_features.parquet",
+
+        inference,
+    )
+
+    features.publish({
+
+        "run_id": "features",
+
+        "status": "completed_provisional",
+
+        "upstream_run_id": "anomalies",
+
+        "cleaning_run_id": "cleaning",
+
+        "ready_for_training": False,
+
+        "configuration_fingerprints": {
+
+            "features": fingerprint_file(
+                workspace["features_path"]
+            ),
+        },
+    })
+
+    BacktestArtifactStore(
+
+        root,
+
+        "backtesting",
+
+    ).publish({
+
+        "run_id": "backtesting",
+
+        "status": "completed_provisional",
+
+        "upstream_run_id": "features",
+
+        "ready_for_production": False,
+    })
+
+    forecasts = inference[
+        FORECAST_KEYS
+    ].copy()
+
+    forecasts["Point_Forecast"] = [
+
+        100.0,
+        80.0,
+        60.0,
+        40.0,
+        20.0,
+        10.0,
+    ]
+
+    forecasts["Selected_Model"] = (
+        "seasonal_naive"
+    )
+
+    forecasts["Product_Family"] = "Brakes"
+
+    forecasts["P10"] = (
+        forecasts["Point_Forecast"] * 0.8
+    )
+
+    forecasts["P50"] = (
+        forecasts["Point_Forecast"]
+    )
+
+    forecasts["P90"] = (
+        forecasts["Point_Forecast"] * 1.2
+    )
+
+    candidates = forecasts[
+        FORECAST_KEYS
+    ].copy()
+
+    candidates["Model"] = "coldstart"
+
+    candidates["Prediction"] = float("nan")
+
+    candidates["Method"] = "unavailable"
+
+    store = ForecastArtifactStore(
+
+        root,
+
+        "forecasting",
+    )
+
+    store.write_frame(
+
+        "forecasts/forecast_p10_p50_p90.parquet",
+
+        forecasts,
+    )
+
+    store.write_frame(
+
+        "forecasts/forecast_candidates.parquet",
+
+        candidates,
+    )
+
+    manifest = store.publish({
+
+        "run_id": "forecasting",
+
+        "status": "completed_provisional",
+
+        "ready_for_production": False,
+
+        "upstream_runs": {
+
+            "cleaning": "cleaning",
+
+            "anomalies": "anomalies",
+
+            "features": "features",
+
+            "backtesting": "backtesting",
+        },
+    })
+
+    return {
+
+        **workspace,
+
+        "forecast_manifest": manifest,
+
+        "forecasts": forecasts,
+
+        "inference": inference,
+    }
+
+
+@pytest.fixture
+def product_service(workspace):
+
+    return ProductIntelligenceService(
+
+        root=workspace["root"],
+
+        source_adapter=workspace["adapter"],
+    )
+
+def test_successful_forecast_context(
+    enriched_workspace,
+):
+
+    adapter = enriched_workspace[
+        "adapter"
+    ]
+
+    source = adapter.load(
+        allow_provisional=True
+    )
+
+    result = adapter.forecast_context(
+        source
+    )
+
+    assert result["available"]
+
+    assert len(result["forecasts"]) == 6
+
+    assert len(result["inference"]) == 6
+
+    assert len(result["candidates"]) == 6
+
+    assert result["provisional"]
+
+
+def test_complete_forecast_revalidation(
+    enriched_workspace,
+):
+
+    adapter = enriched_workspace[
+        "adapter"
+    ]
+
+    source = adapter.load(
+        allow_provisional=True
+    )
+
+    adapter.forecast_context(source)
+
+    assert adapter.revalidate(
+
+        source,
+
+        include_forecast=True,
+    )
+
+
+def test_forecast_artifact_tampering(
+    enriched_workspace,
+):
+
+    adapter = enriched_workspace[
+        "adapter"
+    ]
+
+    source = adapter.load(
+        allow_provisional=True
+    )
+
+    metadata = enriched_workspace[
+        "forecast_manifest"
+    ]["artifacts"][
+        "forecasts/forecast_candidates.parquet"
+    ]
+
+    path = enriched_workspace[
+        "root"
+    ] / metadata["path"]
+
+    with path.open("ab") as file:
+
+        file.write(b"tampered")
+
+    with pytest.raises(
+        (ValueError, RuntimeError)
+    ):
+
+        adapter.forecast_context(
+            source
+        )
+
+
+def test_forecast_revalidation_tampering(
+    enriched_workspace,
+):
+
+    adapter = enriched_workspace[
+        "adapter"
+    ]
+
+    source = adapter.load(
+        allow_provisional=True
+    )
+
+    adapter.forecast_context(source)
+
+    metadata = enriched_workspace[
+        "forecast_manifest"
+    ]["artifacts"][
+        "forecasts/forecast_p10_p50_p90.parquet"
+    ]
+
+    path = enriched_workspace[
+        "root"
+    ] / metadata["path"]
+
+    with path.open("ab") as file:
+
+        file.write(b"tampered")
+
+    with pytest.raises(
+        (ValueError, RuntimeError)
+    ):
+
+        adapter.revalidate(
+
+            source,
+
+            include_forecast=True,
+        )
+
+
+def test_forecast_lineage_rejected(
+    enriched_workspace,
+):
+
+    root = enriched_workspace["root"]
+
+    store = ForecastArtifactStore(
+
+        root,
+
+        "incorrect_forecast",
+    )
+
+    store.publish({
+
+        "run_id": "incorrect_forecast",
+
+        "status": "completed_provisional",
+
+        "upstream_runs": {
+
+            "cleaning": "wrong_cleaning",
+
+            "anomalies": "anomalies",
+
+            "features": "features",
+
+            "backtesting": "backtesting",
+        },
+    })
+
+    adapter = enriched_workspace[
+        "adapter"
+    ]
+
+    source = adapter.load(
+        allow_provisional=True
+    )
+
+    result = adapter.forecast_context(
+        source
+    )
+
+    assert not result["available"]
+
+def test_historical_report_generation(
+    product_service,
+):
+
+    result = product_service.run(
+
+        allow_provisional=True,
+
+        include_forecast=False,
+    )
+
+    assert result["status"] == (
+        "completed_provisional"
+    )
+
+    assert result["summary"]["lifecycle"][
+        "master_products"
+    ] == 1
+
+    assert not result["forecast_status"][
+        "available"
+    ]
+
+    assert not result["production_ready"]
+
+
+def test_latest_report_persistence(
+    product_service,
+):
+
+    result = product_service.run(
+        allow_provisional=True
+    )
+
+    latest = read_product_manifest(
+        product_service.root
+    )
+
+    restored = read_product_manifest(
+
+        product_service.root,
+
+        result["run_id"],
+    )
+
+    assert latest == result
+
+    assert restored == result
+
+
+def test_complete_enriched_report(
+    enriched_workspace,
+):
+
+    service = ProductIntelligenceService(
+
+        root=enriched_workspace["root"],
+
+        source_adapter=enriched_workspace["adapter"],
+    )
+
+    result = service.run(
+        allow_provisional=True
+    )
+
+    assert result["forecast_status"][
+        "available"
+    ]
+
+    exposure = result[
+        "summary"
+    ]["forecast_exposure"]
+
+    assert exposure[
+        "complete_forecast_units"
+    ] == 310
+
+    assert exposure[
+        "verified_lifecycle_series"
+    ] == 0
+
+    assert exposure[
+        "complete_post_eol_units"
+    ] is None
+
+    cold = result[
+        "summary"
+    ]["coldstart_evidence"]
+
+    assert cold[
+        "coldstart_status_counts"
+    ]["sufficient_history"] == 1
+
+    assert not cold[
+        "confidence_calibrated"
+    ]
+
+
+def test_report_pagination(
+    product_service,
+):
+
+    result = product_service.run(
+        allow_provisional=True
+    )
+
+    first = product_service.records(
+
+        "stockout_records",
+
+        run_id=result["run_id"],
+
+        limit=5,
+    )
+
+    second = product_service.records(
+
+        "stockout_records",
+
+        run_id=result["run_id"],
+
+        limit=5,
+
+        offset=5,
+    )
+
+    assert first["total"] == 22
+
+    assert len(first["items"]) == 5
+
+    assert first["items"] != second["items"]
+
+
+def test_report_filtering(
+    product_service,
+):
+
+    product_service.run(
+        allow_provisional=True
+    )
+
+    matched = product_service.records(
+
+        "portfolio",
+
+        SKU_ID="A",
+
+        Region="India",
+    )
+
+    absent = product_service.records(
+
+        "portfolio",
+
+        SKU_ID="UNKNOWN",
+    )
+
+    assert matched["total"] == 1
+
+    assert absent["total"] == 0
+
+
+def test_query_filter_parameterized(
+    product_service,
+):
+
+    product_service.run(
+        allow_provisional=True
+    )
+
+    result = product_service.records(
+
+        "portfolio",
+
+        SKU_ID="' OR 1=1 --",
+    )
+
+    assert result["total"] == 0
+
+
+def test_invalid_report_filter(
+    product_service,
+):
+
+    product_service.run(
+        allow_provisional=True
+    )
+
+    with pytest.raises(ValueError):
+
+        product_service.records(
+
+            "products",
+
+            Region="India",
+        )
+
+
+def test_missing_optional_report(
+    product_service,
+):
+
+    product_service.run(
+
+        allow_provisional=True,
+
+        include_forecast=False,
+    )
+
+    with pytest.raises(FileNotFoundError):
+
+        product_service.records(
+            "exposure"
+        )
+
+
+def test_report_tampering_detected(
+    product_service,
+):
+
+    result = product_service.run(
+        allow_provisional=True
+    )
+
+    metadata = result["artifacts"][
+        "lifecycle/portfolio.parquet"
+    ]
+
+    path = (
+
+        product_service.report_root
+
+        / metadata["path"]
+    )
+
+    with path.open("ab") as file:
+
+        file.write(b"tampered")
+
+    with pytest.raises(
+        (ValueError, RuntimeError)
+    ):
+
+        product_service.records(
+            "portfolio"
+        )
+
+
+def test_stale_report_rejected(
+    product_service,
+    workspace,
+):
+
+    product_service.run(
+        allow_provisional=True
+    )
+
+    AnomalyArtifactStore(
+
+        workspace["root"],
+
+        "new_anomaly_run",
+
+    ).publish({
+
+        "run_id": "new_anomaly_run",
+
+        "status": "completed_provisional",
+
+        "upstream_run_id": "cleaning",
+    })
+
+    with pytest.raises(
+
+        ProductSourceUnavailable,
+
+        match="stale",
+    ):
+
+        product_service.summary()
+
+
+def test_historical_report_retrieval(
+    product_service,
+    workspace,
+):
+
+    result = product_service.run(
+        allow_provisional=True
+    )
+
+    AnomalyArtifactStore(
+
+        workspace["root"],
+
+        "new_anomaly_run",
+
+    ).publish({
+
+        "run_id": "new_anomaly_run",
+
+        "status": "completed_provisional",
+
+        "upstream_run_id": "cleaning",
+    })
+
+    restored = product_service.summary(
+
+        run_id=result["run_id"],
+
+        allow_stale=True,
+    )
+
+    assert not restored["lineage"][
+        "current"
+    ]
+
+    assert "anomalies" in restored[
+        "lineage"
+    ]["changed_stages"]
+
+
+def test_product_dimensions(
+    product_service,
+):
+
+    product_service.run(
+        allow_provisional=True
+    )
+
+    result = product_service.dimensions()
+
+    assert result["skus"] == ["A"]
+
+    assert result["regions"] == ["India"]
+
+
+def test_invalid_saved_report_id(
+    product_service,
+):
+
+    with pytest.raises(ValueError):
+
+        product_service.latest(
+            "../invalid"
+        )
+
+
+def test_invalid_report_name(
+    product_service,
+):
+
+    with pytest.raises(ValueError):
+
+        product_service.records(
+            "../private"
+        )
+
+
+def test_concurrent_product_analysis(
+    product_service,
+):
+
+    product_service.lock.acquire()
+
+    try:
+
+        with pytest.raises(RuntimeError):
+
+            product_service.run(
+                allow_provisional=True
+            )
+
+    finally:
+
+        product_service.lock.release()
+
+
+def test_run_lock_released_on_error(
+    product_service,
+):
+
+    with pytest.raises(
+        ProductSourceUnavailable
+    ):
+
+        product_service.run(
+            allow_provisional=False
+        )
+
+    assert product_service.lock.acquire(
+        blocking=False
+    )
+
+    product_service.lock.release()
+
+@pytest.fixture
+def product_client(
+    product_service,
+    monkeypatch,
+):
+
+    monkeypatch.setattr(
+
+        lifecycle,
+
+        "product_intelligence_service",
+
+        product_service,
+    )
+
+    monkeypatch.setattr(
+
+        stockouts,
+
+        "product_intelligence_service",
+
+        product_service,
+    )
+
+    app = FastAPI()
+
+    app.include_router(
+
+        lifecycle.router,
+
+        prefix="/api/v1",
+    )
+
+    app.include_router(
+
+        stockouts.router,
+
+        prefix="/api/v1",
+    )
+
+    return TestClient(app)
+
+
+def test_api_product_status(
+    product_client,
+):
+
+    response = product_client.get(
+        "/api/v1/lifecycle/status"
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()[
+        "historical_available"
+    ]
+
+    assert not response.json()[
+        "source_artifacts_validated"
+    ]
+
+
+def test_api_product_missing_report(
+    product_client,
+):
+
+    response = product_client.get(
+        "/api/v1/lifecycle/summary"
+    )
+
+    assert response.status_code == 404
+
+
+def test_api_product_provisional_gate(
+    product_client,
+):
+
+    response = product_client.post(
+
+        "/api/v1/lifecycle/run",
+
+        json={
+
+            "allow_provisional": False,
+        },
+    )
+
+    assert response.status_code == 409
+
+
+def test_api_product_invalid_pagination(
+    product_client,
+):
+
+    response = product_client.get(
+
+        "/api/v1/lifecycle/portfolio",
+
+        params={"limit": 501},
+    )
+
+    assert response.status_code == 422
+
+
+def test_shared_lifecycle_stockout_api(
+    product_client,
+):
+
+    response = product_client.post(
+
+        "/api/v1/lifecycle/run",
+
+        json={
+
+            "allow_provisional": True,
+
+            "include_forecast": False,
+        },
+    )
+
+    assert response.status_code == 200, (
+        response.text
+    )
+
+    manifest = response.json()
+
+    identifier = manifest[
+        "run_id"
+    ]
+
+    for endpoint in [
+
+        "/lifecycle/manifest",
+
+        "/lifecycle/summary",
+
+        "/lifecycle/dimensions",
+
+        "/lifecycle/products",
+
+        "/lifecycle/portfolio",
+
+        "/lifecycle/transitions",
+
+        "/lifecycle/review",
+
+        "/stockouts/summary",
+
+        "/stockouts/monthly",
+
+        "/stockouts/series",
+
+        "/stockouts/records",
+
+        "/stockouts/review",
+    ]:
+
+        result = product_client.get(
+
+            "/api/v1" + endpoint,
+
+            params={"run_id": identifier},
+        )
+
+        assert result.status_code == 200, (
+
+            endpoint,
+
+            result.text,
+        )
+
+        assert result.json()[
+            "run_id"
+        ] == identifier
+
+    print(
+        "\nSHARED LIFECYCLE AND STOCKOUT API PASSED"
+    )
+
+
+def test_api_stockout_execution(
+    product_client,
+):
+
+    response = product_client.post(
+
+        "/api/v1/stockouts/run",
+
+        json={
+
+            "allow_provisional": True,
+
+            "include_forecast": False,
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    summary = product_client.get(
+        "/api/v1/stockouts/summary"
+    )
+
+    assert summary.status_code == 200
+
+    assert summary.json()["run_id"] == (
+        result["run_id"]
+    )
+
+
+def test_enriched_product_api_smoke(
+    enriched_workspace,
+    monkeypatch,
+):
+
+    service = ProductIntelligenceService(
+
+        root=enriched_workspace["root"],
+
+        source_adapter=enriched_workspace["adapter"],
+    )
+
+    monkeypatch.setattr(
+
+        lifecycle,
+
+        "product_intelligence_service",
+
+        service,
+    )
+
+    monkeypatch.setattr(
+
+        stockouts,
+
+        "product_intelligence_service",
+
+        service,
+    )
+
+    app = FastAPI()
+
+    app.include_router(
+
+        lifecycle.router,
+
+        prefix="/api/v1",
+    )
+
+    app.include_router(
+
+        stockouts.router,
+
+        prefix="/api/v1",
+    )
+
+    client = TestClient(app)
+
+    response = client.post(
+
+        "/api/v1/lifecycle/run",
+
+        json={
+
+            "allow_provisional": True,
+
+            "include_forecast": True,
+        },
+    )
+
+    assert response.status_code == 200, (
+        response.text
+    )
+
+    manifest = response.json()
+
+    assert manifest["forecast_status"][
+        "available"
+    ]
+
+    exposure = client.get(
+        "/api/v1/lifecycle/exposure"
+    )
+
+    coldstart = client.get(
+        "/api/v1/lifecycle/coldstart"
+    )
+
+    assert exposure.status_code == 200
+
+    assert coldstart.status_code == 200
+
+    print("\nPRODUCT INTELLIGENCE SUMMARY")
+
+    print(manifest["summary"])
+
+    print("\nFORECAST EXPOSURE")
+
+    print(
+
+        pd.DataFrame(
+
+            exposure.json()["items"]
+
+        ).to_string(index=False)
+    )
+
+    print("\nCOLDSTART EVIDENCE")
+
+    print(
+
+        pd.DataFrame(
+
+            coldstart.json()["items"]
+
+        ).to_string(index=False)
+    )
+
+    print(
+        "\nCOMPLETE PRODUCT INTELLIGENCE API SMOKE TEST PASSED"
+    )
