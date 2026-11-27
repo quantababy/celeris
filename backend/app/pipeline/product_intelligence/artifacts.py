@@ -20,6 +20,11 @@ from app.pipeline.anomalies.contracts import (
     safe_path,
 )
 
+from pandas.api.types import (
+    is_object_dtype,
+    is_string_dtype,
+)
+
 
 LATEST_MANIFEST = (
     "product_intelligence_manifest.json"
@@ -30,24 +35,33 @@ class ProductIntelligenceArtifactStore(
     ArtifactStore
 ):
 
+    
     def write_frame(self, name, frame):
 
         frame = frame.copy(deep=True)
 
-        for column in frame.select_dtypes(
-            include=["object"]
-        ).columns:
+        for column in frame.columns:
 
-            if frame[column].map(
+            dtype = frame[column].dtype
+
+            if not (
+                is_object_dtype(dtype)
+                or is_string_dtype(dtype)
+            ):
+                continue
+
+            values = frame[column]
+
+            nested = values.map(
                 lambda value: isinstance(
                     value,
                     (dict, list, tuple),
                 )
-            ).any():
+            )
 
-                frame[column] = frame[
-                    column
-                ].map(
+            if not nested.empty and nested.any():
+
+                frame[column] = values.map(
                     lambda value: json.dumps(
                         json_safe(value),
                         sort_keys=True,
@@ -59,9 +73,9 @@ class ProductIntelligenceArtifactStore(
                     else value
                 )
 
-            frame[column] = frame[
-                column
-            ].astype("string")
+            frame[column] = (
+                frame[column].astype("string")
+            )
 
         return self.write_parquet(
             name,
