@@ -20,9 +20,12 @@ import {
   FolderOpen,
 } from "lucide-react";
 
-import InventoryInputEditor, {
+import InventoryInputEditor from
+  "../components/procurement/InventoryInputEditor";
+
+import {
   createInventoryRecord,
-} from "../components/procurement/InventoryInputEditor";
+} from "../utils/procurement";
 
 import ProcurementPolicyChart from
   "../components/procurement/ProcurementPolicyChart";
