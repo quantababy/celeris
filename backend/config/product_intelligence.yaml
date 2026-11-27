@@ -1,0 +1,57 @@
+
+version: 1
+
+limits:
+  maximum_history_rows: 2000000
+  maximum_master_rows: 10000
+
+lifecycle:
+  cold_start_months: 6
+  mature_product_months: 24
+  eol_warning_months: 6
+
+trends:
+  comparison_months: 6
+  seasonal_lag_months: 12
+
+  minimum_pair_coverage: 0.80
+
+  growth_threshold_pct: 15.0
+  decline_threshold_pct: -15.0
+
+  minimum_positive_months: 3
+
+  intermittent_adi_threshold: 1.32
+
+  eligible_methods:
+    - observed_proxy
+    - stockout_accounting
+
+  exclude_structural_periods: true
+
+transitions:
+  comparison_months: 6
+  minimum_comparable_months: 5
+
+  reject_self_references: true
+  reject_cyclic_relationships: true
+
+  allow_causal_migration_claims: false
+
+stockouts:
+  confirmed_anomaly_code: A13
+
+  accounting_methods:
+    - stockout_accounting
+    - accounting_only
+
+  preserve_signed_adjustments: true
+  preserve_unknown_demand: true
+
+release:
+  require_verified_artifacts: true
+  allow_provisional_analytics: true
+
+  production_enabled: false
+  automatic_lifecycle_changes: false
+  automatic_inventory_actions: false
