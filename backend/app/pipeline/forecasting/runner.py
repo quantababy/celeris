@@ -494,6 +494,19 @@ class ForecastRunner:
                 allow_provisional,
         }
 
+        # Final training uses more historical origins than
+        # individual backtest folds. Keep a bounded runtime budget
+        # without changing the backtested model configuration.
+        loader_config["memory"] = {
+            **loader_config.get("memory", {}),
+            "maximum_materialized_bytes": 4 * 1024**3,
+            "duckdb_memory_limit": "3GB",
+        }
+
+        manifest["runtime_memory_budget"] = (
+            loader_config["memory"].copy()
+        )
+
         loader = BacktestDatasetLoader(
             self.root,
             config=loader_config,
