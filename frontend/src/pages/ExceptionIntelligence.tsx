@@ -30,6 +30,9 @@ import ExceptionQueue from
 import ExceptionDetail from
   "../components/exceptions/ExceptionDetail";
 
+import ExceptionPublicationHistory from
+  "../components/exceptions/ExceptionPublicationHistory";
+
 import {
   exceptionKeys,
   useExceptionStatus,
@@ -183,7 +186,7 @@ function ExceptionWorkspace() {
             summary={data}
           />
 
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+                    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
             <ExceptionQueue
               selectedId={selectedId}
               latestPublicationId={
@@ -200,6 +203,12 @@ function ExceptionWorkspace() {
               }
             />
           </div>
+
+          <ExceptionPublicationHistory
+            latestPublicationId={
+              data.latest_publication_id
+            }
+          />
 
           <footer className="border-t border-slate-800 pt-4 text-xs leading-5 text-slate-500">
             Published analytical evidence is retained
