@@ -19,6 +19,10 @@ from app.pipeline.exceptions.workflow_contracts import (
     WorkflowIntegrityError,
 )
 
+from app.pipeline.exceptions.publication import (
+    prepare_publication,
+    parse_timestamp,
+)
 
 def now():
 
@@ -48,6 +52,86 @@ class ExceptionWorkflowRepository:
     def __init__(self, database):
 
         self.database = database
+
+    
+    @staticmethod
+    def publication_gate(
+        connection,
+        metadata,
+    ):
+
+        publication = metadata.get(
+            "publication"
+        )
+
+        if publication is None:
+            return None
+
+        rows = connection.execute(
+
+            """
+            SELECT run_id, metadata_json
+            FROM exception_runs
+            ORDER BY rowid DESC
+            """
+
+        )
+
+        for row in rows:
+
+            previous_metadata = json.loads(
+                row["metadata_json"]
+            )
+
+            previous = previous_metadata.get(
+                "publication"
+            )
+
+            if previous is None:
+                continue
+
+            if (
+
+                previous["content_sha256"]
+
+                == publication["content_sha256"]
+            ):
+
+                return {
+
+                    "run_id": row["run_id"],
+
+                    "idempotent": True,
+
+                    "created_cases": 0,
+
+                    "observed_cases": 0,
+
+                    "recurrences_detected": 0,
+                }
+
+            if parse_timestamp(
+
+                publication["collection_started_at"]
+
+            ) <= parse_timestamp(
+
+                previous["collection_started_at"]
+            ):
+
+                raise WorkflowConflict(
+                    "Older or ambiguous analytical "
+                    "collection cannot replace "
+                    "a newer publication"
+                )
+
+            # Only the latest orchestrated
+            # publication determines chronology.
+
+            break
+
+        return None
+
 
     @staticmethod
     def get_case(connection, exception_id):
@@ -314,6 +398,15 @@ class ExceptionWorkflowRepository:
                 "Invalid exception run identifier"
             ) from error
 
+        if (
+            isinstance(collection, dict)
+            and "publication" in collection
+        ):
+
+            collection = prepare_publication(
+                collection
+            )
+
         items, metadata, digest = (
             self.prepare_collection(
                 collection
@@ -368,6 +461,16 @@ class ExceptionWorkflowRepository:
 
                     "recurrences_detected": 0,
                 }
+
+            # Enforce publication identity and chronology inside the write
+            # transaction, before inserting a new run or mutating cases.
+            publication_result = self.publication_gate(
+                connection,
+                metadata,
+            )
+
+            if publication_result is not None:
+                return publication_result
 
             connection.execute(
 
@@ -545,14 +648,44 @@ class ExceptionWorkflowRepository:
                         case["version"] + 1
                     )
 
-                    recurrence = (
+                    recurrence = False
 
+                    if (
                         case["status"] == "resolved"
+                        and not case["recurrence_pending"]
+                    ):
+                        previous = connection.execute(
+                            """
+                            SELECT evidence_sha256, payload_json
+                            FROM exception_observations
+                            WHERE exception_id = ? AND run_id = ?
+                            """,
+                            (identifier, case["latest_run_id"]),
+                        ).fetchone()
 
-                        and not case[
-                            "recurrence_pending"
-                        ]
-                    )
+                        if previous is None:
+                            raise WorkflowIntegrityError(
+                                "Latest observation unavailable"
+                            )
+
+                        try:
+                            previous_payload = json.loads(
+                                previous["payload_json"]
+                            )
+                            previous_digest = stable_hash(previous_payload)
+                        except (ValueError, TypeError) as error:
+                            raise WorkflowIntegrityError(
+                                "Invalid previous observation payload"
+                            ) from error
+
+                        if previous_digest != previous["evidence_sha256"]:
+                            raise WorkflowIntegrityError(
+                                "Observation fingerprint mismatch"
+                            )
+
+                        # Compare this case's normalized evidence, not the
+                        # collection fingerprint or an unrelated source run.
+                        recurrence = stable_hash(item) != previous_digest
 
                     connection.execute(
 
