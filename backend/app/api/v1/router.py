@@ -14,6 +14,7 @@ from app.api.v1.routes import (
     procurement,
     stockouts,
     lifecycle,
+    exceptions,
 )
 
 
@@ -31,3 +32,6 @@ api_router.include_router(macro_scenarios.router)
 api_router.include_router(procurement.router)
 api_router.include_router(lifecycle.router)
 api_router.include_router(stockouts.router)
+api_router.include_router(
+    exceptions.router
+)

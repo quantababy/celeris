@@ -192,7 +192,7 @@ class ExceptionWorkflowQueries:
                 "coverage_gaps":
                     metadata.get("coverage_gaps"),
 
-                "source_currency_verified": False,
+                "upstream_currentness_verified": False,
 
                 "production_ready": False,
 
