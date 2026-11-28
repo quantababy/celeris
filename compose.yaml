@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      CELERIS_EXCEPTION_TOKEN: ${CELERIS_EXCEPTION_TOKEN:?Set a local token}
+      CELERIS_EXCEPTION_ACTOR: ${CELERIS_EXCEPTION_ACTOR:-local-planner}
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/outputs:/app/outputs
+      - ./backend/logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy

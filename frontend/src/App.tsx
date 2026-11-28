@@ -61,7 +61,10 @@ const ExceptionIntelligence = lazy(
   () => import("./pages/ExceptionIntelligence"),
 );
 
+const DownloadCenter = lazy(() => import("./pages/DownloadCenter"));
+
 const implemented = new Set([
+  "/downloads",
   "/",
   "/data-health",
   "/anomalies",
@@ -158,6 +161,8 @@ export default function App() {
             path="/exceptions"
             element={<ExceptionIntelligence />}
           />
+
+          <Route path="/downloads" element={<DownloadCenter />} />
 
           {navigationItems
             .filter(

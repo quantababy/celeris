@@ -35,3 +35,7 @@ api_router.include_router(stockouts.router)
 api_router.include_router(
     exceptions.router
 )
+
+from app.api.v1.routes import downloads
+
+api_router.include_router(downloads.router)
