@@ -1,5 +1,7 @@
-
 import json
+from collections import OrderedDict
+from copy import deepcopy
+from threading import Lock
 
 from app.pipeline.exceptions.identity import (
     stable_hash,
@@ -16,6 +18,47 @@ class ExceptionWorkflowQueries:
     def __init__(self, database):
 
         self.database = database
+        # Publication rows are immutable under the workflow schema.
+        # Cache only small projections, never the large groups payload.
+        self._projection_cache = OrderedDict()
+        self._projection_lock = Lock()
+
+    def _projection(self, connection, row):
+        key = (row["run_id"], row["payload_sha256"])
+        with self._projection_lock:
+            if key not in self._projection_cache:
+                raw = connection.execute(
+                    "SELECT metadata_json FROM exception_runs WHERE run_id = ?",
+                    (row["run_id"],),
+                ).fetchone()[0]
+                metadata = json.loads(raw)
+                projection = {
+                    name: metadata[name]
+                    for name in (
+                        "publication", "summary", "source_coverage",
+                        "coverage_gaps", "procurement_demand_lineage",
+                    )
+                    if name in metadata
+                }
+                self._projection_cache[key] = projection
+                if len(self._projection_cache) > 16:
+                    self._projection_cache.popitem(last=False)
+            self._projection_cache.move_to_end(key)
+            return deepcopy(self._projection_cache[key])
+
+    def latest_projected(self, connection=None):
+        if connection is None:
+            with self.database.transaction() as db:
+                return self.latest_projected(db)
+        rows = connection.execute("""
+            SELECT run_id, created_at, payload_sha256
+            FROM exception_runs ORDER BY rowid DESC
+        """)
+        for row in rows:
+            metadata = self._projection(connection, row)
+            if "publication" in metadata:
+                return {**dict(row), "metadata": metadata}
+        return None
 
     @staticmethod
     def latest_publication(connection):
@@ -63,9 +106,7 @@ class ExceptionWorkflowQueries:
 
         with self.database.transaction() as connection:
 
-            latest = self.latest_publication(
-                connection
-            )
+            latest = self.latest_projected(connection)
 
             latest_id = (
 
@@ -231,7 +272,7 @@ class ExceptionWorkflowQueries:
             rows = connection.execute(
 
                 """
-                SELECT *
+                SELECT run_id, created_at, payload_sha256
                 FROM exception_runs
                 ORDER BY rowid DESC
                 LIMIT ? OFFSET ?
@@ -245,9 +286,7 @@ class ExceptionWorkflowQueries:
 
             for row in rows:
 
-                metadata = json.loads(
-                    row["metadata_json"]
-                )
+                metadata = self._projection(connection, row)
 
                 items.append({
 

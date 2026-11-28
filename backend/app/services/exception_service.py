@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -152,7 +151,7 @@ class ExceptionService:
 
     def status(self):
 
-        latest = self.queries.latest()
+        latest = self.queries.latest_projected()
 
         return {
 
