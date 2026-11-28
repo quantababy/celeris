@@ -57,11 +57,23 @@ const StockoutIntelligence = lazy(
   () => import("./pages/StockoutIntelligence"),
 );
 
+const ExceptionIntelligence = lazy(
+  () => import("./pages/ExceptionIntelligence"),
+);
+
 const implemented = new Set([
   "/",
   "/data-health",
   "/anomalies",
   "/macro-drivers",
+  "/forecast",
+  "/demand",
+  "/simulation",
+  "/simulation/macro",
+  "/procurement",
+  "/lifecycle",
+  "/stockouts",
+  "/exceptions",
 ]);
 
 function PageLoader() {
@@ -111,28 +123,6 @@ export default function App() {
             element={<MacroDrivers />}
           />
 
-          {navigationItems
-            .filter(
-              item => !implemented.has(item.path)
-            )
-            .map(item => (
-
-              <Route
-                key={item.path}
-                path={item.path}
-
-                element={
-                  <AnalyticsPage page={item} />
-                }
-              />
-
-            ))}
-
-          <Route
-            path="*"
-            element={<NotFound />}
-          />
-
           <Route
             path="/forecast"
             element={<ForecastIntelligence />}
@@ -162,6 +152,33 @@ export default function App() {
           <Route
             path="/stockouts"
             element={<StockoutIntelligence />}
+          />
+
+          <Route
+            path="/exceptions"
+            element={<ExceptionIntelligence />}
+          />
+
+          {navigationItems
+            .filter(
+              item => !implemented.has(item.path)
+            )
+            .map(item => (
+
+              <Route
+                key={item.path}
+                path={item.path}
+
+                element={
+                  <AnalyticsPage page={item} />
+                }
+              />
+
+            ))}
+
+          <Route
+            path="*"
+            element={<NotFound />}
           />
 
         </Route>
