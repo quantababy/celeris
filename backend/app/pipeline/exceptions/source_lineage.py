@@ -494,7 +494,14 @@ class ExceptionConfigurationVerifier:
 
             name,
 
-            self.config_dir / f"{name}.yaml",
+            self.config_dir / (
+                "label_map.yaml"
+                if (
+                    name == "labels"
+                    and (self.config_dir / "label_map.yaml").is_file()
+                )
+                else f"{name}.yaml"
+            ),
         )
 
     def verify(
