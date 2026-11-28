@@ -6,7 +6,6 @@ import {
   ShieldCheck,
   AlertTriangle,
   LoaderCircle,
-  FileSearch,
 } from "lucide-react";
 
 import {
@@ -28,11 +27,13 @@ import ExceptionCollectionControls from
 import ExceptionQueue from
   "../components/exceptions/ExceptionQueue";
 
+import ExceptionDetail from
+  "../components/exceptions/ExceptionDetail";
+
 import {
   exceptionKeys,
   useExceptionStatus,
   useExceptionSummary,
-  useExceptionDetail,
 } from "../hooks/useExceptions";
 
 import {
@@ -41,13 +42,6 @@ import {
 
 import {
   errorMessage,
-  formatImpact,
-  formatTimestamp,
-  humanize,
-  SOURCE_LABELS,
-  STATUS_LABELS,
-  PRIORITY_STYLES,
-  PRIORITY_LABELS,
 } from "../utils/exceptions";
 
 function ExceptionWorkspace() {
@@ -64,17 +58,25 @@ function ExceptionWorkspace() {
 
   const summary = useExceptionSummary();
 
-  const detail = useExceptionDetail(selectedId);
-
   const loading =
-    status.isPending || summary.isPending;
+    status.isPending ||
+    summary.isPending;
 
   const refreshing =
-    status.isFetching || summary.isFetching;
+    status.isFetching ||
+    summary.isFetching;
 
-  const failure = status.error ?? summary.error;
+  const failure =
+    status.error ??
+    summary.error;
 
   const data = summary.data;
+
+  function refresh() {
+    void queryClient.invalidateQueries({
+      queryKey: exceptionKeys.session(epoch),
+    });
+  }
 
   return (
     <div className="min-w-0 space-y-6">
@@ -96,12 +98,8 @@ function ExceptionWorkspace() {
 
         <button
           type="button"
+          onClick={refresh}
           disabled={refreshing}
-          onClick={() => {
-            void queryClient.invalidateQueries({
-              queryKey: exceptionKeys.session(epoch),
-            });
-          }}
           className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-40"
         >
           <RefreshCw
@@ -171,7 +169,9 @@ function ExceptionWorkspace() {
             </span>
           </div>
 
-          <ExceptionSummaryCards summary={data} />
+          <ExceptionSummaryCards
+            summary={data}
+          />
 
           <ExceptionCollectionControls
             serverRunning={
@@ -179,9 +179,11 @@ function ExceptionWorkspace() {
             }
           />
 
-          <ExceptionSourceCoverage summary={data} />
+          <ExceptionSourceCoverage
+            summary={data}
+          />
 
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
             <ExceptionQueue
               selectedId={selectedId}
               latestPublicationId={
@@ -190,176 +192,21 @@ function ExceptionWorkspace() {
               onSelect={setSelectedId}
             />
 
-            <section className="min-w-0 rounded-xl border border-slate-800 bg-[#0e1625] p-5">
-              <div className="flex items-center gap-3">
-                <FileSearch className="h-5 w-5 text-teal-400" />
-
-                <h2 className="text-sm font-semibold text-white">
-                  Exception evidence
-                </h2>
-              </div>
-
-              {!selectedId && (
-                <div className="flex min-h-64 flex-col items-center justify-center px-4 text-center">
-                  <FileSearch className="h-10 w-10 text-slate-600" />
-
-                  <p className="mt-4 text-sm text-slate-400">
-                    Select an exception to inspect
-                    its analytical evidence.
-                  </p>
-                </div>
-              )}
-
-              {selectedId && detail.isPending && (
-                <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-slate-500">
-                  <LoaderCircle className="h-5 w-5 animate-spin text-teal-400" />
-
-                  Loading evidence
-                </div>
-              )}
-
-              {selectedId && detail.error && (
-                <p
-                  role="alert"
-                  className="mt-4 rounded-lg border border-red-500/20 p-4 text-xs text-red-300"
-                >
-                  {errorMessage(detail.error)}
-                </p>
-              )}
-
-              {selectedId &&
-                !detail.error &&
-                detail.data && (
-                  <div className="mt-5 space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs text-slate-400">
-                        {SOURCE_LABELS[
-                          detail.data.case.source
-                        ]}
-                      </p>
-
-                      <span
-                        className={`rounded-md border px-2 py-1 text-xs ${
-                          PRIORITY_STYLES[
-                            detail.data.case.priority
-                          ]
-                        }`}
-                      >
-                        {PRIORITY_LABELS[
-                          detail.data.case.priority
-                        ]}
-                      </span>
-                    </div>
-
-                    <h3 className="break-words text-lg font-semibold text-white">
-                      {detail.data.observation.title}
-                    </h3>
-
-                    <p className="break-words text-sm leading-6 text-slate-400">
-                      {detail.data.observation.description}
-                    </p>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      {[
-                        {
-                          label: "Workflow status",
-                          value: STATUS_LABELS[
-                            detail.data.case.status
-                          ],
-                        },
-                        {
-                          label: "Evidence status",
-                          value: humanize(
-                            detail.data.observation
-                              .evidence_status,
-                          ),
-                        },
-                        {
-                          label: "Assigned owner",
-                          value:
-                            detail.data.case.owner ??
-                            "Unassigned",
-                        },
-                        {
-                          label: "Case version",
-                          value: detail.data.case.version,
-                        },
-                      ].map((item) => (
-                        <div
-                          key={item.label}
-                          className="min-w-0 rounded-lg bg-[#080e19] p-3"
-                        >
-                          <p className="text-[11px] text-slate-500">
-                            {item.label}
-                          </p>
-
-                          <p className="mt-2 break-words text-sm text-slate-200">
-                            {item.value}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        Quantified impact
-                      </h4>
-
-                      {detail.data.observation.impacts
-                        .length === 0 ? (
-                        <p className="mt-3 text-xs text-slate-500">
-                          No quantified impact available.
-                        </p>
-                      ) : (
-                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                          {detail.data.observation.impacts.map(
-                            (impact) => (
-                              <div
-                                key={`${impact.metric}-${impact.unit}-${impact.currency}`}
-                                className="rounded-lg border border-slate-800 p-3"
-                              >
-                                <p className="text-xs text-slate-400">
-                                  {humanize(impact.metric)}
-                                </p>
-
-                                <p className="mt-2 break-words text-lg font-medium text-teal-300">
-                                  {formatImpact(impact)}
-                                </p>
-                              </div>
-                            ),
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded-lg border border-teal-500/15 bg-teal-500/5 p-4">
-                      <h4 className="text-xs font-semibold text-teal-300">
-                        Recommended planner review
-                      </h4>
-
-                      <p className="mt-2 break-words text-sm leading-6 text-slate-400">
-                        {detail.data.observation
-                          .recommended_review}
-                      </p>
-                    </div>
-
-                    <p className="text-xs text-slate-500">
-                      Last observed:{" "}
-                      {formatTimestamp(
-                        detail.data.case.last_seen_at,
-                      )}
-                    </p>
-                  </div>
-                )}
-            </section>
+            <ExceptionDetail
+              key={selectedId ?? "no-selection"}
+              exceptionId={selectedId}
+              latestPublicationId={
+                data.latest_publication_id
+              }
+            />
           </div>
 
           <footer className="border-t border-slate-800 pt-4 text-xs leading-5 text-slate-500">
-            Published evidence is retained independently
-            of planner decisions. Upstream currentness
-            is not independently verified.
-            No automatic inventory or forecast changes
-            are performed.
+            Published analytical evidence is retained
+            independently of planner decisions.
+            Upstream currentness is not independently
+            verified. No automatic inventory or forecast
+            changes are performed.
           </footer>
         </>
       )}
