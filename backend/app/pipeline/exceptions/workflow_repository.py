@@ -1,4 +1,3 @@
-
 import json
 import re
 
@@ -923,21 +922,15 @@ class ExceptionWorkflowRepository:
 
                 + where
 
-                + """
-
-                ORDER BY
-
-                    CASE priority
-                        WHEN 'critical' THEN 0
-                        WHEN 'high' THEN 1
-                        WHEN 'medium' THEN 2
-                        ELSE 3
-                    END,
-
-                    exception_id
-
-                LIMIT ? OFFSET ?
-                """,
+                + " ORDER BY "
+                + (
+                    "exception_id"
+                    if priority is not None
+                    else "CASE priority WHEN 'critical' THEN 0 "
+                         "WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
+                         "ELSE 3 END, exception_id"
+                )
+                + " LIMIT ? OFFSET ?",
 
                 [
 

@@ -41,10 +41,6 @@ deduplication:
   merge_exact_exception_identity: true
 grouping:
   group_related_sku_region_signals: true
-workflow:
-  initial_status: open
-  require_resolution_note: true
-  allow_reopen: true
 release:
   require_verified_artifacts: true
   allow_provisional_sources: true

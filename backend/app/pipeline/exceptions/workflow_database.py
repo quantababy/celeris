@@ -1,4 +1,3 @@
-
 import sqlite3
 
 from contextlib import contextmanager
@@ -159,6 +158,15 @@ ON exception_cases(status, priority);
 
 CREATE INDEX IF NOT EXISTS idx_cases_source
 ON exception_cases(source);
+
+CREATE INDEX IF NOT EXISTS idx_cases_priority_id
+ON exception_cases(priority, exception_id);
+
+CREATE INDEX IF NOT EXISTS idx_cases_rank_id
+ON exception_cases((CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END), exception_id);
+
+CREATE INDEX IF NOT EXISTS idx_cases_source_rank_id
+ON exception_cases(source, (CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END), exception_id);
 
 
 CREATE INDEX IF NOT EXISTS idx_cases_series
