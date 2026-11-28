@@ -105,7 +105,7 @@ class DemandAnomalyExceptionAdapter:
                 code is None
 
                 or not re.fullmatch(
-                    r"A(?:[1-9]|1[0-4])",
+                    r"A(?:0?[1-9]|1[0-4])",
                     code,
                 )
             ):
@@ -113,6 +113,8 @@ class DemandAnomalyExceptionAdapter:
                 raise ExceptionSourceIntegrityError(
                     f"Invalid final anomaly: {code}"
                 )
+
+            code = f"A{int(code[1:])}"
 
             if resolution is None:
 

@@ -1,8 +1,30 @@
-
 version: 1
-
 columns:
-  Region: {}
+  Region:
+    Latin America: Latin America
+    North America: North America
+    Europe: Europe
+    Asia Pacific: Asia Pacific
+    India: India
+    Latin-America: Latin America
+    Asia-Pacific: Asia Pacific
+    LatAm: Latin America
+    india: India
+    APAC: Asia Pacific
+    Latin america: Latin America
+    north america: North America
+    EU: Europe
+    INDIA: India
+    N. America: North America
+    europe: Europe
+    LATAM: Latin America
+    asia pacific: Asia Pacific
+    NORTH AMERICA: North America
+    EUROPE: Europe
+    Middle East & Africa: Middle East & Africa
+    ME&A: Middle East & Africa
+    Middle East and Africa: Middle East & Africa
+    MEA: Middle East & Africa
   Sales_Channel: {}
   Product_Family: {}
   Business_Unit: {}

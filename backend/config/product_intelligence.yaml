@@ -56,7 +56,7 @@ release:
   automatic_lifecycle_changes: false
   automatic_inventory_actions: false
 
-  forecast_exposure:
+forecast_exposure:
   maximum_forecast_rows: 100000
 
   near_term_months: 3

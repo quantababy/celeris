@@ -1,86 +1,62 @@
-
 version: 1
-
 statistical:
   lookback_months: 24
   minimum_observations: 8
-
   robust_z_threshold: 3.5
   iqr_multiplier: 3.0
-
   minimum_absolute_deviation: 5.0
-  minimum_relative_deviation: 0.30
-
-  zero_mad_relative_threshold: 0.50
-
+  minimum_relative_deviation: 0.3
+  zero_mad_relative_threshold: 0.5
 seasonal:
   period: 12
   maximum_history_years: 5
   minimum_seasonal_observations: 3
-
-  relative_deviation_threshold: 0.50
+  relative_deviation_threshold: 0.5
   minimum_absolute_deviation: 5.0
-
 changepoints:
   reference_window: 12
   recent_window: 3
-
   minimum_reference_observations: 9
   minimum_recent_observations: 3
-
-  minimum_relative_shift: 0.30
+  minimum_relative_shift: 0.3
   minimum_absolute_shift: 5.0
-
   minimum_directional_support: 1.0
-
 scoring:
-  statistical_weight: 0.40
+  statistical_weight: 0.4
   seasonal_weight: 0.35
   structural_weight: 0.25
-
-  medium_threshold: 0.30
-  high_threshold: 0.60
+  medium_threshold: 0.3
+  high_threshold: 0.6
   critical_threshold: 0.85
-
 policy:
   auto_remove_anomalies: false
   auto_replace_demand: false
-
   eligible_row_status:
-    - observed
-    - true_zero
-
+  - observed
+  - true_zero
 seasonal_resolution:
   minimum_historical_observations: 3
-  maximum_relative_deviation: 0.20
+  maximum_relative_deviation: 0.2
   maximum_absolute_deviation: 5.0
-
 events:
   require_directional_agreement: true
-  minimum_overlap_fraction: 0.10
+  minimum_overlap_fraction: 0.1
   allow_global_events: false
-
 stockouts:
-  contracts_confirmed: false
-
+  contracts_confirmed: true
   absolute_tolerance: 0.01
   relative_tolerance: 0.005
-
   require_shipment_reconciliation: true
   allow_missing_observed_shipments: false
-
 reconstruction:
   allow_statistical_imputation: false
   preserve_observed_demand: true
   preserve_unknown_demand: true
-
   observed_confidence: 1.0
   accounting_confidence: 1.0
-  
 source_contracts:
   events_confirmed: false
-  stockouts_confirmed: false
-
+  stockouts_confirmed: true
   events_columns:
     Event_ID: Event_ID
     Event_Name: Event_Name
@@ -90,24 +66,24 @@ source_contracts:
     Region: Region
     Product_Family: Product_Family
     Expected_Direction: Expected_Direction
-
   stockouts_columns:
     Date: Date
     SKU_ID: SKU_ID
     Region: Region
     Shipped_Units: Shipped_Units
     Backordered_Units: Backordered_Units
-    Lost_Sales: Lost_Sales
-    Carried_In_Backlog: Carried_In_Backlog
+    Lost_Sales: Lost_Units
+    Carried_In_Backlog: Carried_In_Units
     Requested_Units: Requested_Units
     Stockout_Flag: Stockout_Flag
-
 ordering_cycles:
-  supported_cycles: [2, 3, 6]
+  supported_cycles:
+  - 2
+  - 3
+  - 6
   minimum_orders: 6
-  minimum_support: 0.90
+  minimum_support: 0.9
   lookback_months: 36
-
 release:
   allow_provisional_ws1: true
   require_verified_stockout_coverage: true

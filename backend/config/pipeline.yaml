@@ -1,23 +1,14 @@
-
 version: 1
-
-# Enable only after inspecting all original datasets.
 contracts_confirmed: false
-
-# Enable only after verifying transaction grain.
 allow_customer_split_aggregation: false
-
 sources:
   sales: train.csv
   test: test.csv
   master: sku_master.csv
   events: events_calendar.csv
-
-  # Replace with verified filenames later.
-  stockouts: null
-  macro: null
-  additional: null
-
+  stockouts: inventory_stockouts.csv
+  macro: macro_indicators.csv
+  additional: sample_submission.csv
 columns:
   sales:
     date: Date
@@ -27,31 +18,32 @@ columns:
     timestamp: Load_Timestamp
     customer: Customer_Name
     units: Units_Sold
-    price: Unit_Price
-    revenue: Revenue
-
+    price: Unit_Price_USD
+    revenue: Revenue_USD
   master:
     sku: SKU_ID
     launch: Launch_Date
     eol: EOL_Date
-
   test:
     date: Date
     sku: SKU_ID
     region: Region
-
   macro:
     date: Date
-    indicators: []
-
+    indicators:
+    - ISM_Manufacturing_PMI
+    - Auto_Production_YoY_Pct
+    - Vehicle_Inventory_Days
+    - Raw_Material_Cost_Index
+    - New_Vehicle_Orders_Index
+    - Industrial_Util_Rate_Pct
+    - Fuel_Price_Index
+    - EV_Adoption_Index
 financial:
-  # Must be verified before treating values as USD.
-  currency: null
-
+  currency: USD
 history:
-  start: "2019-01-01"
-  end: "2026-10-01"
-
+  start: '2019-01-01'
+  end: '2026-10-01'
 forecast:
-  start: "2026-11-01"
-  end: "2028-05-01"
+  start: '2026-11-01'
+  end: '2028-05-01'
