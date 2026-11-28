@@ -1,0 +1,17 @@
+.git
+submission.csv
+*_context.txt
+backend/.venv
+backend/data
+backend/outputs
+backend/logs
+backend/.coverage
+backend/.pytest_cache
+backend/.env
+backend/.env.*
+frontend/node_modules
+frontend/dist
+frontend/.env.*
+**/__pycache__
+**/*.pyc
+.pytest_cache
