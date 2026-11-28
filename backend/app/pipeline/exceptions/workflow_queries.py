@@ -23,6 +23,12 @@ class ExceptionWorkflowQueries:
         self._projection_cache = OrderedDict()
         self._projection_lock = Lock()
 
+        # Cache exact workflow summaries by committed
+        # audit and publication revision.
+        self._summary_lock = Lock()
+        self._summary_revision = None
+        self._summary_cache = None
+
     def _projection(self, connection, row):
         key = (row["run_id"], row["payload_sha256"])
         with self._projection_lock:
@@ -102,9 +108,38 @@ class ExceptionWorkflowQueries:
                 connection
             )
 
+    @staticmethod
+    def summary_revision(connection):
+
+        row = connection.execute(
+            """
+            SELECT
+                COALESCE(
+                    (SELECT MAX(event_id)
+                     FROM exception_events), 0
+                ),
+                COALESCE(
+                    (SELECT MAX(rowid)
+                     FROM exception_runs), 0
+                )
+            """
+        ).fetchone()
+
+        return tuple(row)
+
     def summary(self):
 
         with self.database.transaction() as connection:
+
+            revision = self.summary_revision(connection)
+
+            with self._summary_lock:
+
+                if (
+                    self._summary_cache is not None
+                    and self._summary_revision == revision
+                ):
+                    return deepcopy(self._summary_cache)
 
             latest = self.latest_projected(connection)
 
@@ -204,7 +239,7 @@ class ExceptionWorkflowQueries:
                 else {}
             )
 
-            return {
+            result = {
 
                 **dict(counts),
 
@@ -239,6 +274,13 @@ class ExceptionWorkflowQueries:
 
                 "automatic_actions": False,
             }
+
+            with self._summary_lock:
+
+                self._summary_revision = revision
+                self._summary_cache = deepcopy(result)
+
+            return result
 
     def runs(
         self,
