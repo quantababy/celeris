@@ -1,23 +1,168 @@
-# Celeris — Industrial Demand Forecasting & Planning Control Tower
+<div align="center">
 
-**Release status:** provisional hackathon demonstration; final browser acceptance pending.
+# 🚗 Celeris — Industrial Demand Forecasting & Planning Control Tower
 
-Hackathon prototype for monthly automotive demand forecasting at SKU-region level, November 2026–May 2028. FastAPI, React/TypeScript, DuckDB, Parquet, SQLite, LightGBM and statistical forecasting. The pipeline separates observed shipments, reconstructed demand and unknown observations rather than silently replacing missing values with zeros.
+**Audit-First, Stockout-Aware Automotive Demand Forecasting & Planning Workspace**  
+*19-Month Horizon (November 2026 – May 2028) · SKU × Region Granularity · Full-Stack Decision Intelligence*
 
-## Reproduce locally (Windows)
+[![Release](https://img.shields.io/badge/release-v1.0.0--hackathon-0ea5e9?style=for-the-badge)](https://github.com/quantababy/celeris/tags)
+[![Status](https://img.shields.io/badge/status-provisional%20prototype-f59e0b?style=for-the-badge)](#-known-limitations--release-status)
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](backend/requirements.lock.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend/app/main.py)
+[![React](https://img.shields.io/badge/React-19%20%2B%20TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black)](frontend/package.json)
+[![LightGBM](https://img.shields.io/badge/LightGBM-4.7-22c55e?style=for-the-badge)](backend/config/forecasting.yaml)
+[![DuckDB](https://img.shields.io/badge/DuckDB%20%2B%20Parquet-2.0-FFF000?style=for-the-badge&logo=duckdb&logoColor=black)](backend/requirements.lock.txt)
+[![Tests](https://img.shields.io/badge/backend%20tests-1%2C357%20passed-16a34a?style=for-the-badge)](#-verification--testing)
 
-Use Python 3.11 and Node 24. From the repository root:
+[🧭 Architecture](#-system-architecture--pipeline) ·
+[💻 Control Tower Views](#-control-tower-workspace-12-views) ·
+[⚡ Quick Start](#-quick-start) ·
+[📊 Measured Run](#-measured-development-run-november-28-2026) ·
+[📦 Submission](#-submission--validation) ·
+[🚧 Limitations](#-known-limitations--release-status)
+
+</div>
+
+---
+
+> [!IMPORTANT]
+> **Release Status:** Provisional hackathon demonstration prototype; final manual browser acceptance, container deployment acceptance, and external leaderboard validation are pending. Use locally and do **not** expose the API publicly.
+
+## ✨ What Makes Celeris Different
+
+Celeris treats supply-chain forecasting as an **auditable decision pipeline** rather than a black-box regression script:
+
+| Principle | How Celeris Implements It |
+| :--- | :--- |
+| 🔍 **Missing ≠ Zero** | Separates **observed shipments**, **reconstructed unconstrained demand**, **true ordering-cycle zeros**, **structural gaps**, and **unknown observations** instead of blindly zero-filling. |
+| 🧾 **Nothing Changed Silently** | Every cleaning adjustment, deduplication, price/unit triangulation, and anomaly classification writes traceable lineage and evidence scores. |
+| ⏱️ **Leakage-Safe Direct Horizon** | Builds origin-frozen feature snapshots across **5 rolling evaluation origins** (`2023-03` to `2025-03`) for **19 monthly horizons** (`2026-11` to `2028-05`). |
+| 🎯 **Stockout-Aware Unconstrained Demand** | Separates `Shipped`, `Carried_In`, `Backordered`, and `Lost` units so supply shortages are not mislearned as demand dips. |
+| 🛡️ **Audited Exception Workflow** | Publishes multi-source operational signals into a **SQLite WAL** workflow database with immutable publication records, bearer-authenticated planner actions, and revision-aware summary caching. |
+
+---
+
+## 🧭 System Architecture & Pipeline
+
+```mermaid
+flowchart LR
+    RAW["📁 7 Source CSVs<br/>(train, test, master, events,<br/>stockouts, macro, sample_sub)"] --> ING["📥 Stage 1<br/>Ingestion & Profiling"]
+    ING --> CLN["🧹 Stage 2<br/>Audited Cleaning<br/>(Dates, Labels, Dedup, Prices, Grid)"]
+    CLN --> ANM["🚨 Stage 3<br/>Anomalies & Stockout<br/>Demand Reconstruction"]
+    ANM --> FEAT["🧬 Stage 4<br/>Origin-Safe Features<br/>& Macro Lead/Lag Drivers"]
+    FEAT --> FC["📈 Stage 5<br/>Forecasting & Backtest<br/>(Baselines, Croston/TSB, LightGBM,<br/>Quantiles, Reconciliation)"]
+    FC --> ART["💾 Analytical Artifacts<br/>(Parquet, JSON Manifests,<br/>SQLite WAL Workflow Store)"]
+    ART --> API["⚡ FastAPI Backend<br/>(/api/v1/* + OpenAPI)"]
+    API --> UI["🖥️ React Control Tower<br/>(12 Interactive Views)"]
+```
+
+<details>
+<summary>📂 <strong>Explore Repository Structure & Pipeline Modules (Click to expand)</strong></summary>
+
+```text
+celeris/
+├── 📄 compose.yaml                    # Multi-container backend + Nginx/React setup
+├── 📄 README.md
+├── 📁 scripts/
+│   ├── 🚀 start-local.ps1             # One-shot Windows local launcher (FastAPI + Vite + token)
+│   └── ✅ validate_submission.py      # Key, format, non-negativity & integer validator
+├── 📁 backend/
+│   ├── 📁 app/
+│   │   ├── main.py                    # FastAPI app, lifespan & CORS configuration
+│   │   ├── core/                      # Config, structlog logging, local bearer auth
+│   │   ├── api/v1/routes/             # 14 domain routers (analytics, anomalies, cleaning,
+│   │   │                              #   downloads, exceptions, features, forecasts,
+│   │   │                              #   ingestion, lifecycle, macro_scenarios,
+│   │   │                              #   procurement, scenarios, stockouts, system)
+│   │   └── pipeline/
+│   │       ├── 📥 ingestion/          # Fingerprint, profiler, reader, registry, validator
+│   │       ├── 🧹 cleaning/           # Dates, labels, dedup, prices, units, macro, grid, ledger
+│   │       ├── 🚨 anomalies/          # Changepoints, cycles, events, stockouts, taxonomy, reconstruction
+│   │       ├── 🧬 features/           # Calendar, history, intermittency, lags, leakage, lifecycle, coldstart
+│   │       ├── 📉 drivers/            # Lead-lag analysis, macro availability, significance & selection
+│   │       ├── 📈 forecasting/        # Baselines, Croston/SBA/TSB, LightGBM Tweedie & Hurdle,
+│   │       │                          #   conformal quantiles, coldstart, overlays, backtesting, runner
+│   │       ├── ⚖️ reconciliation/     # Bottom-up & weighted hierarchy reconciliation
+│   │       ├── 🎛️ simulation/         # Direct demand shocks & frozen-model macro scenario rescoring
+│   │       ├── 📦 procurement/        # Lead-time demand, safety stock & reorder policy engine
+│   │       ├── 🔄 product_intelligence/ # Lifecycle exposure, stockout analytics & transitions
+│   │       └── 🛡️ exceptions/         # 6-source adapters, deduplication, prioritization & SQLite WAL store
+│   ├── 📁 config/                     # 12 declarative YAML configs (datasets, cleaning, forecasting, etc.)
+│   ├── 📁 benchmarks/                 # Procurement & product intelligence benchmarks
+│   ├── 📁 tests/                      # 88 unit test files + 27 integration test files
+│   ├── 🐳 Dockerfile
+│   └── 📦 requirements.lock.txt       # Pinned Python 3.11 dependencies
+└── 📁 frontend/
+    ├── 📁 src/
+    │   ├── pages/                     # 12 Control Tower pages + NotFound
+    │   ├── components/                # Recharts visualizations, global filters, exception UI
+    │   ├── services/ & hooks/         # Typed Axios + TanStack React Query data layer
+    │   ├── store/                     # Zustand global filter & exception auth stores
+    │   └── config/navigation.ts       # Sidebar navigation taxonomy
+    ├── 🐳 Dockerfile
+    ├── 🌐 nginx.conf
+    └── 📦 package.json                # React 19, Vite 8, TypeScript 6, Tailwind 4, Recharts 3
+```
+
+</details>
+
+---
+
+## 💻 Control Tower Workspace (12 Views)
+
+All views live inside a unified React + TypeScript planning workspace ([`navigation.ts`](frontend/src/config/navigation.ts)) backed by FastAPI + DuckDB/Parquet/SQLite queries:
+
+| Section | View | Route | Focus |
+| :--- | :--- | :--- | :--- |
+| **🏠 Overview** | **Executive Overview** | `/` | Portfolio-wide demand, revenue, KPI comparisons & planning intelligence |
+| **🔎 Data Intelligence** | **Data Health** | `/data-health` | Data quality scorecards, validation checks & audited cleaning ledger |
+| | **Demand Explorer** | `/demand` | Historical demand patterns, seasonality & ordering-cycle analysis |
+| | **Anomaly Monitor** | `/anomalies` | Classification of data errors vs real business events with evidence |
+| | **Stockouts & Lost Sales** | `/stockouts` | Observed shipments vs reconstructed unconstrained demand |
+| **📈 Forecast Intelligence** | **Forecast & Accuracy** | `/forecast` | Point & probabilistic quantile forecasts (`P10`/`P50`/`P90`) & backtest metrics |
+| | **Macro Lead / Lag** | `/macro-drivers` | Macroeconomic correlations, lead/lag matrices & driver stability |
+| | **Product Lifecycle** | `/lifecycle` | Product launches, predecessor replacements & end-of-life exposure |
+| **🎛️ Planning & Decisions** | **What-if Simulation** | `/simulation` | Direct demand shocks & frozen-model macroeconomic scenario simulation |
+| | **Procurement Plan** | `/procurement` | Planner-supplied lead-time procurement & uncertainty safety buffers |
+| | **Planner Exceptions** | `/exceptions` | Prioritized exception queue with authenticated audit trail & case resolution |
+| **📥 Resources** | **Data Downloads** | `/downloads` | Export cleaned datasets, forecast intervals & validated submission CSVs |
+
+---
+
+## ⚡ Quick Start
+
+### 📋 Prerequisites
+- **Python 3.11** and **Node.js 24**
+- Place the **7 original competition CSVs** inside `backend/data/raw/`:
+  `train.csv` · `test.csv` · `sku_master.csv` · `events_calendar.csv` · `inventory_stockouts.csv` · `macro_indicators.csv` · `sample_submission.csv`
+
+> [!WARNING]
+> **Keep private data, tokens, and generated artifacts outside Git.**  
+> Never commit `backend/data/raw/`, `backend/outputs/`, `backend/logs/`, `.env` files, or competition predictions (`submission.csv`).
+
+### 1️⃣ Install Dependencies (Windows PowerShell)
 
 ```powershell
+# Backend virtual environment
 cd backend
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+
+# Frontend dependencies
 cd ../frontend
 npm ci
 cd ..
 ```
 
-Place the seven original competition CSVs in `backend/data/raw/`. Keep private data, tokens and generated artifacts outside Git. Configurations in this release map the original files. From `backend` run each stage separately, checking its manifest before proceeding:
+### 2️⃣ Run Pipeline Stages (Fresh Checkout Only)
+
+> [!TIP]
+> **Live Demo Rule:** Do **not** rerun completed stages during a live demonstration. Preserve existing `backend/outputs/` artifacts and the SQLite workflow database (`exception_workflow.sqlite3`). Only run the pipeline below on a fresh checkout without artifacts, verifying each stage manifest before proceeding.
+
+<details>
+<summary>🛠️ <strong>Stage-by-Stage Pipeline Commands (Click to expand)</strong></summary>
+
+From `backend/`:
 
 ```powershell
 .venv\Scripts\python.exe -m app.pipeline.ingestion.runner
@@ -28,117 +173,162 @@ Place the seven original competition CSVs in `backend/data/raw/`. Keep private d
 .venv\Scripts\python.exe -m app.pipeline.forecasting.runner --allow-provisional
 ```
 
-Do not rerun completed stages during a live demo. Preserve the existing output artifacts and SQLite workflow database; a fresh checkout without those artifacts will require data preparation and pipeline execution. If local servers are already running, reuse them rather than starting duplicate listeners. From the root run `powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1`, then open http://127.0.0.1:5173. API documentation is http://127.0.0.1:8000/docs. The local exception token is copied to your clipboard. Do not publish this token. For an optional containerized local demo set `CELERIS_EXCEPTION_TOKEN` (at least 32 printable non-space characters) and run `docker compose up --build`, then open http://127.0.0.1:8080. Container builds require access to the pinned dependencies; verify locally before relying on them.
+</details>
 
-## Architecture
+### 3️⃣ Launch the Control Tower
 
-Raw CSV → profiling → audited cleaning → stockout-aware demand reconstruction → origin-safe feature generation → rolling-origin evaluation → final point/quantile forecasts → verified analytical artifacts → FastAPI → React planning workspace.
-
-The application includes executive and demand analytics, anomaly monitoring, forecasts and accuracy, lifecycle and stockout reports, direct scenario simulation, frozen-model macro simulation, planner-supplied procurement recommendations, exception workflow and downloadable artifacts. Availability depends on completed source runs and confirmed contracts. No automatic purchase orders or inventory changes are made.
-
-### Planning exception storage
-
-Analytical evidence is published into a SQLite workflow store with immutable publication, observation and audit records. Planner operations use authenticated local bearer sessions. Priority-aware composite indexes accelerate filtering and pagination; bounded immutable metadata projections avoid repeatedly decoding large publication payloads; revision-aware summary caching reuses exact aggregates while the audit-event and publication revision remains unchanged. Full evidence verification still reads the original payload.
-
-## Measured development run (November 28, 2026)
-
-- 7 source files; 313,085 source records.
-- 248,248 historical sales records; 235,034 eligible transactions; 3,682 duplicate records removed; 9,532 unresolved transactions.
-- 4,760 confirmed stockouts; net comparable demand adjustment +89,964 units.
-- 1,962,576 training feature rows across 56 partitions; 146 features; five historical evaluation folds.
-- 58,219 inference keys preserved.
-- 386,068 exception cases and observations, with 70,135 analytical groups; 4 high-priority cases and no critical cases at the recorded snapshot. Five of six exception sources collected; procurement was not selected.
-- Final backend regression: **1,357 passed**, including 380 exception tests and 9 cache-specific tests. One Starlette test-client deprecation warning remains.
-- Frontend TypeScript/Vite build and ESLint passed; 2,944 modules transformed. Manual browser acceptance is not yet recorded.
-- SQLite integrity and foreign-key checks passed after index creation. Database size increased from 1,211.70 to 1,304.36 MiB (approximately 7.65%).
-
-### Forecast evaluation
-
-| Metric | Recorded result |
-|---|---:|
-| Holdout WAPE | 38.48% |
-| Configured WAPE threshold | 30.00% |
-| Holdout signed bias (prediction minus actual) | +2.70% |
-| Holdout evaluation coverage | 100% (55,448 scored observations) |
-
-The holdout result exceeds the configured WAPE threshold. It is not a leaderboard score. The existing forecast was retained for the submission-ready scope rather than retrained against the observed holdout.
-
-### Local API performance
-
-| Exception endpoint | Original mean (ms) | Optimized mean (ms) | Optimized P95 (ms) | Speedup |
-|---|---:|---:|---:|---:|
-| Status | 767.83 | 39.223 | 41.499 | 19.58x |
-| Summary | 1,431.83 | 4.138 | 5.291 | 346.02x |
-| Cases, 50 rows | 467.61 | 47.920 | 51.958 | 9.76x |
-| Cases, 500 rows | 549.99 | 99.274 | 141.680 | 5.54x |
-| High-priority cases | 363.87 | 3.857 | 4.677 | 94.35x |
-| Demand anomaly cases | 502.71 | 30.270 | 33.478 | 16.61x |
-| Cases, offset 100,000 | 1,049.47 | 57.239 | 65.753 | 18.33x |
-| Run history | 770.21 | 38.817 | 45.012 | 19.84x |
-
-These are warm, sequential local HTTP measurements on the actual database, not a production load test. Original measurements used 10 requests per endpoint; optimized case-list measurements used 50 requests after index activation, and the remaining three endpoints used 20 after the final backend restart. All eight measurements met the development mean-latency targets. Cold-cache requests and post-mutation summary recalculations are more expensive. Cache invalidation assumes the application's audited mutation contract; unsupported manual SQL changes are not covered. Concurrent readers on unchanged data were tested, but production concurrency and concurrent-write scalability have not been established.
-
-### Verification commands
+<table>
+<tr>
+<th width="50%">💻 Local Windows Workspace</th>
+<th width="50%">🐳 Docker Compose (Optional)</th>
+</tr>
+<tr>
+<td>
 
 From the repository root:
 
 ```powershell
-cd backend
-.venv\Scripts\python.exe -m pytest tests -q --tb=short
-cd ../frontend
-npm ci
-npm run build
-npm run lint
-cd ..
+powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1
 ```
 
-### Demonstration workflow
+- 🖥️ **Dashboard:** `http://127.0.0.1:5173`
+- 📚 **API Docs (Swagger):** `http://127.0.0.1:8000/docs`
+- 🔐 **Auth Token:** Generated & copied to your clipboard automatically (**do not share**)
+- ℹ️ Reuses or checks ports `8000` and `5173`
 
-1. Open the frontend and inspect executive KPIs, data health and demand history.
-2. Review anomaly evidence, forecasts, evaluation metrics and lifecycle/stockout reports.
-3. Inspect direct and macro scenario controls; clearly distinguish unavailable inputs from zero values.
-4. Open procurement intelligence to review planner-supplied input requirements; no genuine inventory plan was selected in the measured run.
-5. Authenticate locally in exception intelligence and inspect the summary, high-priority filter, case evidence and history without changing the recorded snapshot.
-6. Inspect the download center and the validated forecast CSV. Confirm browser console and network behavior before presenting.
+</td>
+<td>
 
-Do not trigger full pipeline or exception collection runs just to demonstrate existing results.
+Set a local token (`>= 32` printable non-space characters):
 
-## Submission
+```powershell
+$env:CELERIS_EXCEPTION_TOKEN = "your-32+-char-local-exception-token"
+docker compose up --build
+```
 
-The frozen submission file is `submission.csv` at the repository root of the measured local workspace. It is generated output, not a dependency of the source repository. Deliver it separately through the authorized competition submission channel.
+- 🖥️ **Dashboard:** `http://127.0.0.1:8080`
+- 🔌 Mounts `./backend/data`, `./backend/outputs`, `./backend/logs`
+- ℹ️ Requires network access to install pinned dependencies during image build
 
-| Validation metric | Recorded result |
-|---|---:|
-| Prediction rows | 58,219 |
-| Unique SKUs | 595 |
-| Regions | 6 |
-| Horizon | Nov 2026–May 2028 (19 months) |
-| Total predicted units | 2,769,453 |
-| Zero predictions | 4,466 |
-| File size | 1,888,268 bytes |
+</td>
+</tr>
+</table>
 
-Schema: `Date,SKU_ID,Region,Units_Sold_Forecast`. Final validation confirmed exact normalized test-key coverage, no duplicate keys, and finite non-negative integer forecasts.
+---
 
-SHA256: `46c3c57402a1737a95fa9a31d8be741e02a43177c9b65091c515a77379ddc6aa`
+## 📊 Measured Development Run (November 28, 2026)
 
-Verify the frozen file from the repository root:
+<details open>
+<summary>📈 <strong>Pipeline Scale, Evaluation & Database Metrics</strong></summary>
+
+| Stage / Dimension | Measured Result |
+| :--- | :--- |
+| 📁 **Source Ingestion** | `7` source files · `313,085` source records |
+| 🧹 **Sales Cleaning** | `248,248` historical sales records → `235,034` eligible transactions (`3,682` duplicates removed, `9,532` unresolved) |
+| 🚨 **Stockout Reconstruction** | `4,760` confirmed stockouts · net comparable demand adjustment `+89,964` units |
+| 🧬 **Feature Engineering** | `1,962,576` training feature rows across `56` partitions · `146` features · `5` rolling evaluation folds |
+| 🎯 **Inference Scope** | `58,219` inference keys preserved (`595` unique SKUs × `6` regions, `Nov 2026 – May 2028`) |
+| 🛡️ **Exception Engine** | `386,068` cases/observations across `70,135` analytical groups · `4` high-priority, `0` critical (`5/6` sources collected; procurement not selected) |
+| 🗄️ **SQLite Workflow Store** | WAL mode + priority-aware composite indexes · integrity & FK checks passed · size `1,211.70 MiB` → `1,304.36 MiB` (`+7.65%`) |
+
+</details>
+
+### 📉 Forecast Evaluation (Holdout Fold)
+
+| Metric | Recorded Result | Notes |
+| :--- | :---: | :--- |
+| **Holdout WAPE** | `38.48%` | Configured threshold is `30.00%` |
+| **Holdout Signed Bias** (`pred − actual`) | `+2.70%` | Within `±15.0%` review guard |
+| **Holdout Evaluation Coverage** | `100%` | `55,448` scored observations |
+
+> [!NOTE]
+> The holdout WAPE exceeds the configured `30.00%` threshold and is **not** a leaderboard score. The existing forecast was retained for the submission-ready scope rather than retrained against the observed holdout.
+
+<details>
+<summary>⚡ <strong>Local Exception API Latency Benchmarks (Up to 346x Speedup)</strong></summary>
+
+Measured warm sequential local HTTP latencies against the actual workflow database (`10` baseline requests; `50` optimized requests for case lists; `20` requests for remaining endpoints after restart):
+
+| Exception Endpoint | Original Mean (ms) | Optimized Mean (ms) | Optimized P95 (ms) | Speedup |
+| :--- | :---: | :---: | :---: | :---: |
+| `Status` | `767.83` | `39.223` | `41.499` | **19.58×** |
+| `Summary` | `1,431.83` | `4.138` | `5.291` | **346.02×** |
+| `Cases (50 rows)` | `467.61` | `47.920` | `51.958` | **9.76×** |
+| `Cases (500 rows)` | `549.99` | `99.274` | `141.680` | **5.54×** |
+| `High-priority cases` | `363.87` | `3.857` | `4.677` | **94.35×** |
+| `Demand anomaly cases` | `502.71` | `30.270` | `33.478` | **16.61×** |
+| `Cases (offset 100,000)` | `1,049.47` | `57.239` | `65.753` | **18.33×** |
+| `Run history` | `770.21` | `38.817` | `45.012` | **19.84×** |
+
+*Note: These are warm local HTTP measurements, not a production load test. Cold-cache requests and post-mutation summary recalculations are more expensive, and cache invalidation assumes writes flow through the application's audited mutation contract.*
+
+</details>
+
+---
+
+## 🧪 Verification & Testing
+
+| Suite | Recorded Result | Command |
+| :--- | :---: | :--- |
+| 🐍 **Backend Regression (`pytest`)** | **1,357 passed** *(incl. 380 exception & 9 cache tests; 1 Starlette deprecation warning)* | `cd backend && .venv\Scripts\python.exe -m pytest tests -q --tb=short` |
+| ⚛️ **Frontend Build (`tsc -b && vite build`)** | **Passed** *(2,944 modules transformed)* | `cd frontend && npm ci && npm run build` |
+| 🧹 **Frontend Lint (`eslint`)** | **Passed** *(manual browser acceptance pending)* | `cd frontend && npm run lint` |
+
+<details>
+<summary>🎬 <strong>6-Step Live Demonstration Walkthrough</strong></summary>
+
+1. **Executive & Data Health:** Open the dashboard (`http://127.0.0.1:5173`) and inspect executive KPIs, cleaning audit lineage, and demand history.
+2. **Anomalies, Forecasts & Lifecycle:** Review anomaly evidence, forecast accuracy metrics, lifecycle exposure, and stockout recovery charts.
+3. **What-if & Macro Simulation:** Inspect scenario controls; clearly distinguish unavailable macro inputs from zero values.
+4. **Procurement Intelligence:** Review planner-supplied inventory input requirements (no genuine inventory plan was selected in the measured run).
+5. **Planner Exceptions:** Authenticate locally with the clipboard token and inspect the summary, high-priority filter, case evidence, and audit history without mutating the snapshot.
+6. **Data Downloads:** Inspect downloadable artifacts and the validated forecast CSV; confirm clean browser console and network behavior.
+
+</details>
+
+---
+
+## 📦 Submission & Validation
+
+The frozen submission artifact (`submission.csv`) is **generated output kept outside Git** and delivered separately through the authorized competition channel.
+
+<details>
+<summary>✅ <strong>Frozen Submission Fingerprint & Revalidation Script</strong></summary>
+
+| Metric | Recorded Value |
+| :--- | :--- |
+| **Schema** | `Date,SKU_ID,Region,Units_Sold_Forecast` |
+| **Prediction Rows** | `58,219` (`595` unique SKUs · `6` regions · `Nov 2026 – May 2028`) |
+| **Total Predicted Units** | `2,769,453` (`4,466` zero predictions) |
+| **File Size** | `1,888,268` bytes |
+| **SHA-256** | `46c3c57402a1737a95fa9a31d8be741e02a43177c9b65091c515a77379ddc6aa` |
+
+Verify hash from the repository root:
 
 ```powershell
 (Get-FileHash submission.csv -Algorithm SHA256).Hash
 ```
 
-To reproduce a separate submission, download the published prediction artifact from Data Downloads or locate it in the forecast manifest. From the repository root (with the backend virtual environment active):
+Validate any exported prediction CSV against `test.csv` (checks exact normalized keys, rejects duplicates/NaNs/negatives/non-integers, preserves original `test.csv` order, never overwrites existing output):
 
 ```powershell
 python scripts/validate_submission.py backend/data/raw/test.csv PATH_TO_PREDICTIONS.csv submission.revalidated.csv
 ```
 
-The validator rejects duplicate/missing/unexpected keys and invalid units, preserves original test order and date formatting, and never overwrites an existing output. It checks format and coverage, not leaderboard accuracy or production certification. Keep the model validation report alongside the submission.
+</details>
 
-## Known limitations
+---
 
-Runs are provisional: historical availability, event contracts and stockout source coverage remain unverified. Unknown demand remains unknown. No macro features were selected in the measured feature run; macro simulation may therefore be unavailable. Procurement inputs must be supplied by a planner. Production security, full real-data exception ownership and scalability acceptance are not complete. Use this prototype locally; do not expose the API publicly. Holdout WAPE exceeds the configured threshold. Upstream currentness is unverified; lifecycle contracts are unconfirmed and procurement evidence is incomplete. The local bearer mechanism is not production authentication. Automatic operational actions remain disabled. Final browser acceptance, container deployment, external leaderboard scores and competition acceptance are not yet established.
+## 🚧 Known Limitations & Release Status
 
-## Release checkpoint
+- **Provisional prototype:** Historical availability, event contracts, lifecycle contracts, and stockout source coverage remain unverified; unknown demand remains unknown.
+- **Macro simulation availability:** No macro features were selected in the measured feature run, so macro simulation may be unavailable depending on feature artifacts.
+- **Planner-supplied procurement:** Procurement inputs must be supplied by a planner; automatic purchase orders, automatic inventory actions, and automatic forecast mutations remain disabled.
+- **Holdout accuracy & security:** Holdout WAPE (`38.48%`) exceeds the configured `30.00%` threshold; the local bearer mechanism is for local demonstration only (not production authentication).
+- **Acceptance status:** Final browser acceptance, container deployment acceptance, concurrent-write scalability, external leaderboard scores, and competition acceptance are not yet established.
 
-Verified code checkpoint: `03d14d0` (revision-aware summary caching and invalidation tests), following `c78dc67` (publication projections) and `a911e42` (priority-aware indexes). Keep raw data, database backups, tokens, generated artifacts and competition predictions outside Git unless explicitly authorized. The release is a local demonstration prototype, not a certified operational planning system.
+### 🔖 Release Checkpoints
+- `v1.0.0-hackathon` (`9ea05d4`) — Release documentation & submission freeze
+- `03d14d0` — Revision-aware exception summary caching & invalidation tests
+- `c78dc67` — Bounded immutable publication metadata projections
+- `a911e42` — Priority-aware composite SQLite indexes for exception pagination
