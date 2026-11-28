@@ -78,7 +78,7 @@ export default function ExceptionCollectionControls({
             }
             disabled={busy}
             maxLength={36}
-            placeholder="Enter existing baseline plan UUID"
+            placeholder="Enter baseline or scenario plan UUID"
             className="
               w-full rounded-lg
               border border-slate-700

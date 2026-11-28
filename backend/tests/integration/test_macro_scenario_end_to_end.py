@@ -1481,3 +1481,53 @@ def test_macro_procurement_smoke(workspace):
     print(
         "\nMACRO TO PROCUREMENT SMOKE TEST PASSED"
     )
+
+
+def test_exception_demand_lineage_real_macro(workspace):
+    from copy import deepcopy
+    from app.core.config import settings
+    from app.services.analytics_service import AnalyticsService
+    from app.pipeline.exceptions.source_lineage import (
+        ExceptionLineageValidator, ExceptionConfigurationVerifier,
+    )
+    from app.pipeline.exceptions.scenario_lineage import ProcurementDemandLineage
+    from app.pipeline.exceptions.source_registry import ExceptionSourceIntegrityError
+    from app.pipeline.ingestion.runner import atomic_write_json
+
+    macro = workspace["service"].run(payload(10))
+    root = workspace["root"]
+    plan = ProcurementService(root).run(procurement_payload(
+        scenario_id=macro["scenario_id"], source_kind="macro_scenario"))
+    def guard():
+        return ProcurementDemandLineage(
+            root, ExceptionLineageValidator(AnalyticsService(root).manifests()),
+            ExceptionConfigurationVerifier(settings.BASE_DIR / "config", overrides={
+                "simulation": workspace["simulation_path"],
+                "features": workspace["service"].source.features_path,
+                "drivers": workspace["drivers_path"],
+            }), True, raw_dir=workspace["macro_path"].parent,
+        )
+    checked = guard()
+    result = checked.verify(plan)
+    assert result["model_run_id"] == workspace["registry"]["model_run_id"]
+    assert result["stored_dependency_integrity_verified"] is True
+    assert result["model_parity_recomputed"] is False
+    checked.revalidate()
+    path = root / "scenarios" / "runs" / macro["scenario_id"] / "scenario_manifest.json"
+    for field, value in (("model_run_id", "0" * 32), ("ml_parity", {"passed": False}),
+                         ("macro_source_fingerprint", {"sha256": "0" * 64})):
+        changed = deepcopy(macro)
+        changed[field] = value
+        atomic_write_json(path, changed)
+        with pytest.raises(ExceptionSourceIntegrityError):
+            guard().verify(plan)
+        atomic_write_json(path, macro)
+    name = next(name for name in workspace["registry"]["model_artifacts"]
+                if not name.endswith("manifest.json"))
+    model_path = root / workspace["manifest"]["artifacts"][name]["path"]
+    with model_path.open("ab") as file:
+        file.write(b"corrupt frozen model")
+    with pytest.raises(ExceptionSourceIntegrityError):
+        checked.revalidate()
+    with pytest.raises(ExceptionSourceIntegrityError):
+        guard().verify(plan)

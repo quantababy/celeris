@@ -266,6 +266,9 @@ class ExceptionWorkflowQueries:
 
                     "source_coverage":
                         metadata.get("source_coverage"),
+
+                    "procurement_demand_lineage":
+                        metadata.get("procurement_demand_lineage"),
                 })
 
             return {

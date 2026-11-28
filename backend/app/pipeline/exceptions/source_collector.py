@@ -138,6 +138,7 @@ class ExceptionSourceCollector:
         config_path=None,
         config_dir=None,
         configuration_overrides=None,
+        raw_dir=None,
     ):
 
         self.root = Path(
@@ -167,6 +168,8 @@ class ExceptionSourceCollector:
         self.configuration_overrides = (
             configuration_overrides or {}
         )
+
+        self.raw_dir = Path(raw_dir or settings.RAW_DIR)
 
         self.analytics = AnalyticsService(
             self.root
@@ -459,32 +462,19 @@ class ExceptionSourceCollector:
             plan_id,
         )
 
-        # Baseline procurement is supported by the
-        # current collector. Scenario validation is
-        # delegated to the next integration substage
-        # rather than accepting an unverified scenario.
+        from app.pipeline.exceptions.scenario_lineage import ProcurementDemandLineage
 
-        if manifest["source"].get(
-            "kind"
-        ) != "baseline":
-
-            raise ExceptionSourceUnavailable(
-                "Scenario procurement requires "
-                "verified scenario lineage"
-            )
-
-        return ProcurementExceptionAdapter(
-
-            registry,
-
-            maximum_rows=maximum_rows,
-
-        ).collect(
-
-            self.procurement_root,
-
-            manifest,
+        guard = ProcurementDemandLineage(
+            self.root, lineage, verifier, registry.allow_provisional,
+            raw_dir=self.raw_dir,
         )
+        provenance = guard.verify(manifest)
+        result = ProcurementExceptionAdapter(
+            registry, maximum_rows=maximum_rows,
+        ).collect(self.procurement_root, manifest)
+        result["demand_guard"] = guard
+        result["demand_lineage"] = provenance
+        return result
 
     def collect_source(
         self,
@@ -984,6 +974,7 @@ class ExceptionSourceCollector:
         # Revalidate all inspected source files,
         # source configurations and manifests.
 
+        demand_guard = reports.get("procurement", {}).get("demand_guard")
         registry.revalidate()
 
         verifier.revalidate()
@@ -1011,6 +1002,9 @@ class ExceptionSourceCollector:
                 "Analytical source snapshot changed "
                 "during exception collection"
             )
+
+        if demand_guard is not None:
+            demand_guard.revalidate()
 
         finished = datetime.now(
             timezone.utc
@@ -1069,6 +1063,9 @@ class ExceptionSourceCollector:
 
             "procurement_plan_id":
                 plan_id,
+
+            **({"procurement_demand_lineage": reports["procurement"]["demand_lineage"]}
+               if demand_guard is not None else {}),
 
             "started_at":
                 started.isoformat(),

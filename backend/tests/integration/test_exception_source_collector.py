@@ -117,7 +117,8 @@ def workspace(tmp_path):
 
         path.write_text(
 
-            f"name: {name}\n",
+            ((settings.BASE_DIR / "config" / "procurement.yaml").read_text(encoding="utf-8")
+             if name == "procurement" else f"name: {name}\n"),
 
             encoding="utf-8",
         )
@@ -518,6 +519,11 @@ def workspace(tmp_path):
         }]),
     )
 
+    procurement.write_json("plan_definition.json", {
+        "source": {"kind": "baseline", "baseline_run_id": "forecasting", "scenario_id": None},
+        "planning_date": "2026-11-21", "allow_provisional": True,
+    })
+
     procurement_manifest = procurement.publish({
 
         "plan_id": plan_id,
@@ -531,6 +537,11 @@ def workspace(tmp_path):
             "kind": "baseline",
 
             "baseline_run_id": "forecasting",
+            "scenario_id": None,
+            "baseline_sha256": forecast_manifest["artifacts"]["forecasts/forecast_p10_p50_p90.parquet"]["sha256"],
+            "selected_sha256": forecast_manifest["artifacts"]["forecasts/forecast_p10_p50_p90.parquet"]["sha256"],
+            "origin": "2026-10-01",
+            "provisional": True,
         },
 
         "configuration_fingerprint":
@@ -1124,3 +1135,78 @@ def test_complete_exception_collector_smoke(
         })
 
     print("\nCOMPLETE EXCEPTION COLLECTION PASSED")
+
+
+def test_direct_scenario_collection_and_revalidation(workspace, monkeypatch):
+    """A saved scenario enters the same collection pipeline as baseline demand."""
+    from app.pipeline.simulation.artifacts import ScenarioArtifactStore
+    from app.pipeline.exceptions.scenario_lineage import ProcurementDemandLineage
+
+    baseline = collect(workspace)
+    baseline_ids = {item["exception_id"] for item in baseline["exceptions"]
+                    if item["source"] == "procurement"}
+    root = workspace["root"]
+    plan = deepcopy(workspace["procurement"])
+    scenario_id = uuid4().hex
+    simulation = workspace["config_dir"] / "simulation.yaml"
+    simulation.write_text("execution:\n  allow_provisional_baseline: true\n", encoding="utf-8")
+    store = ScenarioArtifactStore(root / "scenarios", scenario_id)
+    baseline_meta = workspace["forecasting"]["artifacts"]["forecasts/forecast_p10_p50_p90.parquet"]
+    frame = pd.read_parquet(root / baseline_meta["path"])
+    records = frame[["Origin", "Target_Date", "SKU_ID", "Region", "Horizon"]].copy()
+    records["Baseline_Units"] = float("nan")
+    records["Scenario_Units"] = float("nan")
+    store.write_frame("records.parquet", records)
+    definition = {"baseline_run_id": "forecasting", "allow_provisional": True}
+    store.write_json("scenario_definition.json", definition)
+    scenario = store.publish({
+        "scenario_id": scenario_id, "status": "completed", "method": "planner_assumption",
+        "baseline_run_id": "forecasting", "baseline_sha256": baseline_meta["sha256"],
+        "baseline_provisional": True, "production_ready": False,
+        "definition": definition, "configuration_fingerprint": fingerprint_file(simulation),
+    })
+    # Create a new plan snapshot with its own recommendations artifact.
+    plan_id = uuid4().hex
+    plan_store = ProcurementArtifactStore(root / "procurement", plan_id)
+    plan_store.write_parquet("recommendations.parquet", pd.read_parquet(
+        root / "procurement" / plan["artifacts"]["recommendations.parquet"]["path"]))
+    plan["plan_id"] = plan_id
+    plan["source"].update(kind="direct_scenario", scenario_id=scenario_id,
+                          selected_sha256=scenario["artifacts"]["records.parquet"]["sha256"])
+    plan_store.write_json("plan_definition.json", {
+        "source": {"kind": "direct_scenario", "baseline_run_id": "forecasting", "scenario_id": scenario_id},
+        "planning_date": plan["planning_date"], "allow_provisional": True,
+    })
+    plan_store.publish(plan)
+    result = collect(workspace, procurement_plan_id=plan_id)
+    assert coverage(result, "procurement")["status"] == "collected"
+    assert result["procurement_demand_lineage"]["scenario_id"] == scenario_id
+    assert result["procurement_demand_lineage"]["stored_dependency_integrity_verified"] is True
+    scenario_ids = {item["exception_id"] for item in result["exceptions"]
+                    if item["source"] == "procurement"}
+    assert len(scenario_ids) == len(baseline_ids) == 3
+    assert scenario_ids.isdisjoint(baseline_ids)
+    assert not result["production_ready"]
+    from app.services.exception_service import ExceptionService
+    service = ExceptionService(root=root, collector=workspace["collector"])
+    published = service.run(allow_provisional=True, procurement_plan_id=plan_id)
+    repeated = service.run(allow_provisional=True, procurement_plan_id=plan_id)
+    assert repeated["idempotent"] is True
+    assert repeated["run_id"] == published["run_id"]
+    assert service.runs()["items"][0]["procurement_demand_lineage"] == result["procurement_demand_lineage"]
+    assert service.verify_run(published["run_id"])["integrity_verified"] is True
+    original = ProcurementDemandLineage.revalidate
+    calls = 0
+
+    def changed(guard):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            path = root / "scenarios" / scenario["artifacts"]["records.parquet"]["path"]
+            with path.open("ab") as file:
+                file.write(b"changed after collection")
+        return original(guard)
+
+    monkeypatch.setattr(ProcurementDemandLineage, "revalidate", changed)
+    with pytest.raises(ExceptionSourceIntegrityError):
+        collect(workspace, procurement_plan_id=plan_id)

@@ -1143,3 +1143,97 @@ def test_api_scenario_discovery(
     assert response.json()["items"][0][
         "scenario_id"
     ] == scenario["scenario_id"]
+
+
+def demand_guard(root, allow_provisional=True):
+    from app.core.config import settings
+    from app.services.analytics_service import AnalyticsService
+    from app.pipeline.exceptions.source_lineage import (
+        ExceptionLineageValidator, ExceptionConfigurationVerifier,
+    )
+    from app.pipeline.exceptions.scenario_lineage import ProcurementDemandLineage
+    return ProcurementDemandLineage(
+        root, ExceptionLineageValidator(AnalyticsService(root).manifests()),
+        ExceptionConfigurationVerifier(settings.BASE_DIR / "config"), allow_provisional,
+    )
+
+
+def test_exception_demand_lineage_real_baseline(workspace):
+    plan = workspace["service"].run(payload())
+    guard = demand_guard(workspace["root"])
+    result = guard.verify(plan)
+    assert result["kind"] == "baseline"
+    assert result["baseline_sha256"] == result["selected_sha256"]
+    assert result["stored_dependency_integrity_verified"] is True
+    guard.revalidate()
+
+
+def test_exception_demand_lineage_real_direct(workspace, scenario):
+    plan = workspace["service"].run(payload(source={
+        "kind": "direct_scenario", "baseline_run_id": "baseline",
+        "scenario_id": scenario["scenario_id"],
+    }))
+    guard = demand_guard(workspace["root"])
+    result = guard.verify(plan)
+    assert result["scenario_id"] == scenario["scenario_id"]
+    assert result["selected_sha256"] == scenario["artifacts"]["records.parquet"]["sha256"]
+    assert result["stored_dependency_integrity_verified"] is True
+    assert not result["model_parity_recomputed"]
+    guard.revalidate()
+
+
+@pytest.mark.parametrize("damage", [
+    "baseline_hash", "selected_hash", "wrong_method", "wrong_identity",
+    "cross_run_path", "wrong_origin", "relabel_baseline", "definition",
+    "artifact_bytes", "missing_scenario", "unauthorized", "stale_baseline",
+])
+def test_exception_demand_lineage_rejects(workspace, scenario, damage):
+    from copy import deepcopy
+    from uuid import uuid4
+    from app.pipeline.ingestion.runner import atomic_write_json
+    from app.pipeline.exceptions.source_registry import (
+        ExceptionSourceIntegrityError, ExceptionSourceUnavailable,
+    )
+    plan = workspace["service"].run(payload(source={
+        "kind": "direct_scenario", "baseline_run_id": "baseline",
+        "scenario_id": scenario["scenario_id"],
+    }))
+    root = workspace["root"]
+    source = plan["source"]
+    saved = deepcopy(scenario)
+    manifest_path = root / "scenarios" / "runs" / scenario["scenario_id"] / "scenario_manifest.json"
+    expected = ExceptionSourceIntegrityError
+    if damage == "baseline_hash":
+        source["baseline_sha256"] = "0" * 64
+    elif damage == "selected_hash":
+        source["selected_sha256"] = "0" * 64
+    elif damage == "wrong_origin":
+        source["origin"] = "2020-01-01"
+    elif damage == "relabel_baseline":
+        source.update(kind="baseline", scenario_id=None)
+    elif damage == "wrong_method":
+        saved["method"] = "frozen_model_delta"
+        atomic_write_json(manifest_path, saved)
+    elif damage == "wrong_identity":
+        saved["scenario_id"] = uuid4().hex
+        atomic_write_json(manifest_path, saved)
+    elif damage == "cross_run_path":
+        saved["artifacts"]["records.parquet"]["path"] = "runs/other/records.parquet"
+        atomic_write_json(manifest_path, saved)
+    elif damage == "definition":
+        saved["definition"]["name"] = "Changed definition"
+        atomic_write_json(manifest_path, saved)
+    elif damage == "artifact_bytes":
+        path = root / "scenarios" / saved["artifacts"]["records.parquet"]["path"]
+        with path.open("ab") as file:
+            file.write(b"corrupt")
+    elif damage == "missing_scenario":
+        manifest_path.unlink()
+        expected = ExceptionSourceUnavailable
+    elif damage == "unauthorized":
+        expected = ExceptionSourceUnavailable
+    elif damage == "stale_baseline":
+        source["baseline_run_id"] = "older"
+        expected = ExceptionSourceUnavailable
+    with pytest.raises(expected):
+        demand_guard(root, allow_provisional=damage != "unauthorized").verify(plan)
